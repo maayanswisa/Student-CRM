@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { revokeGoogleToken, upsertGoogleEvent } from "@/lib/google-calendar";
+import {
+  isRecurringPatternOccurrence,
+  revokeGoogleToken,
+  upsertGoogleEvent,
+  upsertRecurringGoogleEvent,
+} from "@/lib/google-calendar";
 import { getSessionLabelServer } from "@/lib/session-label-server";
 
 export interface GoogleCalendarStatus {
@@ -46,7 +51,13 @@ export async function disconnectGoogleCalendar() {
   revalidatePath("/settings");
 }
 
-export async function syncUpcomingLessons(): Promise<{ synced: number; failed: number }> {
+export interface SyncResult {
+  synced: number;
+  recurringSynced: number;
+  failed: number;
+}
+
+export async function syncUpcomingLessons(): Promise<SyncResult> {
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) throw new Error("יש להתחבר מחדש");
@@ -59,26 +70,64 @@ export async function syncUpcomingLessons(): Promise<{ synced: number; failed: n
     .maybeSingle();
   if (!connection) throw new Error("יש לחבר קודם את יומן Google");
 
-  const [{ data: lessons, error }, { data: students }] = await Promise.all([
+  const sessionLabel = await getSessionLabelServer();
+  let recurringSynced = 0;
+  let failed = 0;
+
+  // Students with a fixed weekly schedule get one recurring event each,
+  // independent of any individual lesson row.
+  const { data: recurringStudents, error: studentsError } = await supabase
+    .from("students")
+    .select("*")
+    .eq("status", "active")
+    .is("google_recurring_event_id", null);
+  if (studentsError) throw new Error(studentsError.message);
+
+  for (const student of recurringStudents ?? []) {
+    if (student.preferred_learning_day.length === 0 || !student.preferred_learning_time) continue;
+    const eventId = await upsertRecurringGoogleEvent(
+      teacherId,
+      {
+        student_name: student.student_name,
+        address: student.address,
+        preferred_learning_day: student.preferred_learning_day,
+        preferred_learning_time: student.preferred_learning_time,
+        default_lesson_duration_minutes: student.default_lesson_duration_minutes,
+        google_recurring_event_id: null,
+      },
+      sessionLabel.singular
+    );
+    if (eventId) {
+      await supabase.from("students").update({ google_recurring_event_id: eventId }).eq("id", student.id);
+      recurringSynced++;
+    } else {
+      failed++;
+    }
+  }
+
+  // Individually scheduled lessons that aren't just an occurrence of a
+  // recurring pattern already covered above.
+  const [{ data: lessons, error }, { data: allStudents }] = await Promise.all([
     supabase
       .from("lessons")
       .select("*")
       .eq("status", "scheduled")
       .is("google_event_id", null)
       .gte("date_time", new Date().toISOString()),
-    supabase.from("students").select("id, student_name, address"),
+    supabase
+      .from("students")
+      .select("id, student_name, address, preferred_learning_day, preferred_learning_time"),
   ]);
 
   if (error) throw new Error(error.message);
 
-  const studentById = new Map((students ?? []).map((s) => [s.id, s]));
-  const sessionLabel = await getSessionLabelServer();
+  const studentById = new Map((allStudents ?? []).map((s) => [s.id, s]));
 
   let synced = 0;
-  let failed = 0;
   for (const lesson of lessons ?? []) {
     const student = studentById.get(lesson.student_id);
     if (!student) continue;
+    if (isRecurringPatternOccurrence(lesson.date_time, student)) continue;
     const eventId = await upsertGoogleEvent(teacherId, lesson, student, sessionLabel.singular);
     if (eventId) {
       await supabase.from("lessons").update({ google_event_id: eventId }).eq("id", lesson.id);
@@ -89,5 +138,6 @@ export async function syncUpcomingLessons(): Promise<{ synced: number; failed: n
   }
 
   revalidatePath("/calendar");
-  return { synced, failed };
+  revalidatePath("/students");
+  return { synced, recurringSynced, failed };
 }

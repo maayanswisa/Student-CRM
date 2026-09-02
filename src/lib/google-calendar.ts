@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { WEEK_DAYS } from "@/lib/validation/student";
 import type { GoogleCalendarConnection, Lesson } from "@/types/database";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -10,6 +11,23 @@ const GOOGLE_CALENDAR_EVENTS_URL =
   "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
 const SCOPE = "https://www.googleapis.com/auth/calendar.events";
+
+// True when a lesson falls exactly on a student's fixed weekly slot - that
+// slot already has its own recurring Google Calendar event (see
+// upsertRecurringGoogleEvent / src/actions/students.ts), so this lesson
+// must NOT also get an individual one - that would be a duplicate.
+export function isRecurringPatternOccurrence(
+  dateTimeIso: string,
+  student: { preferred_learning_day: string[]; preferred_learning_time: string | null }
+): boolean {
+  if (!student.preferred_learning_time || student.preferred_learning_day.length === 0) return false;
+  const date = new Date(dateTimeIso);
+  const dayLetter = WEEK_DAYS[date.getDay()];
+  if (!student.preferred_learning_day.includes(dayLetter)) return false;
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}` === student.preferred_learning_time;
+}
 
 function getClientCredentials() {
   const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -156,6 +174,46 @@ function buildEventPayload(lesson: Lesson, student: EventStudent, sessionLabel: 
 }
 
 /**
+ * Creates the event if `existingEventId` is null, otherwise updates it in
+ * place. Returns the id to persist, or the (unchanged) existing id on
+ * failure - sync is always best-effort and must never throw.
+ */
+async function putEvent(
+  teacherId: string,
+  existingEventId: string | null,
+  payload: Record<string, unknown>
+): Promise<string | null> {
+  try {
+    const accessToken = await getValidAccessToken(teacherId);
+    if (!accessToken) return null;
+
+    const url = existingEventId
+      ? `${GOOGLE_CALENDAR_EVENTS_URL}/${existingEventId}`
+      : GOOGLE_CALENDAR_EVENTS_URL;
+
+    const res = await fetch(url, {
+      method: existingEventId ? "PATCH" : "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      console.error("Google event upsert failed", await res.text());
+      return existingEventId;
+    }
+
+    const data = await res.json();
+    return data.id ?? null;
+  } catch (err) {
+    console.error("Google event upsert threw", err);
+    return existingEventId;
+  }
+}
+
+/**
  * Creates or updates the Google Calendar event mirroring a lesson. Returns
  * the Google event id to persist on the lesson row, or null if the teacher
  * has no connection or the API call failed (sync is always best-effort and
@@ -167,36 +225,77 @@ export async function upsertGoogleEvent(
   student: EventStudent,
   sessionLabel: string
 ): Promise<string | null> {
-  try {
-    const accessToken = await getValidAccessToken(teacherId);
-    if (!accessToken) return null;
+  const payload = buildEventPayload(lesson, student, sessionLabel);
+  return putEvent(teacherId, lesson.google_event_id, payload);
+}
 
-    const payload = buildEventPayload(lesson, student, sessionLabel);
-    const isUpdate = !!lesson.google_event_id;
-    const url = isUpdate
-      ? `${GOOGLE_CALENDAR_EVENTS_URL}/${lesson.google_event_id}`
-      : GOOGLE_CALENDAR_EVENTS_URL;
+const GOOGLE_BYDAY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
-    const res = await fetch(url, {
-      method: isUpdate ? "PATCH" : "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      console.error("Google event upsert failed", await res.text());
-      return isUpdate ? lesson.google_event_id : null;
+// Finds the nearest upcoming date/time (today or later) matching one of the
+// student's weekly days, to anchor the recurring event's DTSTART - Google
+// generates the actual weekly instances from the RRULE's BYDAY regardless,
+// but an anchor that isn't itself a valid occurrence is asking for trouble.
+function nextOccurrenceStart(dayIndices: number[], time: string): Date {
+  const [h, m] = time.split(":").map(Number);
+  const hours = Number.isNaN(h) ? 0 : h;
+  const minutes = Number.isNaN(m) ? 0 : m;
+  const now = new Date();
+  for (let offset = 0; offset < 7; offset++) {
+    const candidate = new Date(now);
+    candidate.setDate(now.getDate() + offset);
+    candidate.setHours(hours, minutes, 0, 0);
+    if (dayIndices.includes(candidate.getDay()) && candidate.getTime() >= now.getTime()) {
+      return candidate;
     }
-
-    const data = await res.json();
-    return data.id ?? null;
-  } catch (err) {
-    console.error("Google event upsert threw", err);
-    return lesson.google_event_id ?? null;
   }
+  const fallback = new Date(now);
+  fallback.setHours(hours, minutes, 0, 0);
+  return fallback;
+}
+
+interface RecurringEventStudent {
+  student_name: string;
+  address: string | null;
+  preferred_learning_day: string[];
+  preferred_learning_time: string;
+  default_lesson_duration_minutes: number;
+  google_recurring_event_id: string | null;
+}
+
+function buildRecurringEventPayload(student: RecurringEventStudent, sessionLabel: string) {
+  const dayIndices = student.preferred_learning_day
+    .map((letter) => WEEK_DAYS.indexOf(letter as (typeof WEEK_DAYS)[number]))
+    .filter((i) => i >= 0);
+  if (dayIndices.length === 0) return null;
+
+  const start = nextOccurrenceStart(dayIndices, student.preferred_learning_time);
+  const end = new Date(start.getTime() + student.default_lesson_duration_minutes * 60_000);
+  const byDay = dayIndices.map((i) => GOOGLE_BYDAY[i]).join(",");
+
+  return {
+    summary: `${sessionLabel} - ${student.student_name}`,
+    location: student.address ?? undefined,
+    start: { dateTime: start.toISOString() },
+    end: { dateTime: end.toISOString() },
+    recurrence: [`RRULE:FREQ=WEEKLY;BYDAY=${byDay}`],
+  };
+}
+
+/**
+ * Creates or updates the single recurring Google Calendar event mirroring a
+ * student's fixed weekly schedule (independent of any individual lesson
+ * row - those materialize lazily and are handled separately). Returns the
+ * event id to persist on the student row, or null if there's no connection,
+ * no weekly pattern, or the API call failed.
+ */
+export async function upsertRecurringGoogleEvent(
+  teacherId: string,
+  student: RecurringEventStudent,
+  sessionLabel: string
+): Promise<string | null> {
+  const payload = buildRecurringEventPayload(student, sessionLabel);
+  if (!payload) return null;
+  return putEvent(teacherId, student.google_recurring_event_id, payload);
 }
 
 export async function deleteGoogleEvent(teacherId: string, eventId: string): Promise<void> {

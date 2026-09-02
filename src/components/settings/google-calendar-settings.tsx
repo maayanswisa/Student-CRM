@@ -44,10 +44,13 @@ export function GoogleCalendarSettings({
   async function handleSync() {
     setBusy("sync");
     try {
-      const { synced, failed } = await syncUpcomingLessons();
-      if (synced > 0) toast.success(`${synced} שיעורים נשלחו ליומן Google`);
-      else toast.success("אין שיעורים חדשים לסנכרון");
-      if (failed > 0) toast.error(`${failed} שיעורים נכשלו בסנכרון`);
+      const { synced, recurringSynced, failed } = await syncUpcomingLessons();
+      const parts: string[] = [];
+      if (recurringSynced > 0) parts.push(`${recurringSynced} מערכות שעות קבועות`);
+      if (synced > 0) parts.push(`${synced} שיעורים בודדים`);
+      if (parts.length > 0) toast.success(`נשלחו ליומן Google: ${parts.join(", ")}`);
+      else toast.success("הכל כבר מסונכרן");
+      if (failed > 0) toast.error(`${failed} פריטים נכשלו בסנכרון`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
@@ -61,7 +64,8 @@ export function GoogleCalendarSettings({
         <CardTitle className="text-base">סנכרון עם Google Calendar</CardTitle>
         <CardDescription>
           חיבור יומן ה-Google האישי שלך יגרום לכל שיעור שנקבע, מתעדכן או מבוטל
-          באתר להשתקף אוטומטית ביומן שלך.
+          באתר להשתקף אוטומטית ביומן שלך - כולל מערכת שעות קבועה שבועית, שתופיע
+          כאירוע חוזר.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">

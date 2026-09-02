@@ -6,7 +6,12 @@ import { lessonSchema, type LessonFormValues } from "@/lib/validation/lesson";
 import { PAYMENT_METHOD_LABELS, WEEK_DAYS } from "@/lib/validation/student";
 import { getEntityLabelServer } from "@/lib/entity-label-server";
 import { getSessionLabelServer } from "@/lib/session-label-server";
-import { deleteGoogleEvent, hasGoogleCalendarConnection, upsertGoogleEvent } from "@/lib/google-calendar";
+import {
+  deleteGoogleEvent,
+  hasGoogleCalendarConnection,
+  isRecurringPatternOccurrence,
+  upsertGoogleEvent,
+} from "@/lib/google-calendar";
 import type { PaymentMethod } from "@/types/database";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
@@ -24,10 +29,11 @@ async function syncLessonToGoogle(supabase: SupabaseServerClient, lessonId: stri
 
     const { data: student } = await supabase
       .from("students")
-      .select("student_name, address")
+      .select("student_name, address, preferred_learning_day, preferred_learning_time")
       .eq("id", lesson.student_id)
       .single();
     if (!student) return;
+    if (isRecurringPatternOccurrence(lesson.date_time, student)) return;
 
     const sessionLabel = await getSessionLabelServer();
     const eventId = await upsertGoogleEvent(lesson.teacher_id, lesson, student, sessionLabel.singular);

@@ -9,6 +9,7 @@ import {
 } from "@/lib/validation/student";
 import { getEntityLabelServer } from "@/lib/entity-label-server";
 import { getSessionLabelServer } from "@/lib/session-label-server";
+import { deleteGoogleEvent, hasGoogleCalendarConnection, upsertRecurringGoogleEvent } from "@/lib/google-calendar";
 import type { StudentStatus } from "@/types/database";
 
 const STATUS_LABELS: Record<StudentStatus, string> = {
@@ -16,6 +17,60 @@ const STATUS_LABELS: Record<StudentStatus, string> = {
   paused: "בהפסקה",
   archived: "בארכיון",
 };
+
+type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
+
+// Best-effort: mirrors a student's fixed weekly schedule as a single
+// recurring Google Calendar event (independent of individual lesson rows,
+// which only materialize lazily when a specific week is closed out). Never
+// throws - a Google API hiccup must never block saving a student.
+async function syncStudentRecurringEvent(supabase: SupabaseServerClient, studentId: string) {
+  try {
+    const { data: student } = await supabase.from("students").select("*").eq("id", studentId).single();
+    if (!student) return;
+
+    const connected = await hasGoogleCalendarConnection(student.teacher_id);
+    if (!connected) return;
+
+    const hasWeeklyPattern =
+      student.status === "active" &&
+      student.preferred_learning_day.length > 0 &&
+      !!student.preferred_learning_time;
+
+    if (!hasWeeklyPattern) {
+      if (student.google_recurring_event_id) {
+        await deleteGoogleEvent(student.teacher_id, student.google_recurring_event_id);
+        await supabase
+          .from("students")
+          .update({ google_recurring_event_id: null })
+          .eq("id", studentId);
+      }
+      return;
+    }
+
+    const sessionLabel = await getSessionLabelServer();
+    const eventId = await upsertRecurringGoogleEvent(
+      student.teacher_id,
+      {
+        student_name: student.student_name,
+        address: student.address,
+        preferred_learning_day: student.preferred_learning_day,
+        preferred_learning_time: student.preferred_learning_time as string,
+        default_lesson_duration_minutes: student.default_lesson_duration_minutes,
+        google_recurring_event_id: student.google_recurring_event_id,
+      },
+      sessionLabel.singular
+    );
+    if (eventId && eventId !== student.google_recurring_event_id) {
+      await supabase
+        .from("students")
+        .update({ google_recurring_event_id: eventId })
+        .eq("id", studentId);
+    }
+  } catch (err) {
+    console.error("Student -> Google Calendar recurring sync failed", err);
+  }
+}
 
 function toMinutes(time: string): number | null {
   const [h, m] = time.split(":").map(Number);
@@ -165,6 +220,10 @@ export async function bulkCreateStudents(rows: StudentFormInput[]) {
 
   if (error) throw new Error(error.message);
 
+  for (const row of data ?? []) {
+    await syncStudentRecurringEvent(supabase, row.id);
+  }
+
   revalidatePath("/students");
   revalidatePath("/");
   return { inserted: data?.length ?? 0, skipped };
@@ -181,6 +240,7 @@ export async function createStudent(values: StudentFormValues) {
 
   if (error) throw new Error(error.message);
 
+  await syncStudentRecurringEvent(supabase, data.id);
   revalidatePath("/students");
   revalidatePath("/");
   return data;
@@ -208,6 +268,7 @@ export async function updateStudent(id: string, values: StudentFormValues) {
 
   if (error) throw new Error(error.message);
 
+  await syncStudentRecurringEvent(supabase, id);
   revalidatePath("/students");
   revalidatePath(`/students/${id}`);
   revalidatePath("/");
@@ -222,6 +283,7 @@ export async function setStudentStatus(id: string, status: StudentStatus) {
 
   if (error) throw new Error(error.message);
 
+  await syncStudentRecurringEvent(supabase, id);
   revalidatePath("/students");
   revalidatePath(`/students/${id}`);
   revalidatePath("/");

@@ -32,6 +32,7 @@ export type Student = {
   status: StudentStatus;
   notes: string | null;
   upcoming_exam_date: string | null;
+  google_recurring_event_id: string | null;
 };
 
 export type Lesson = {
@@ -119,6 +120,7 @@ export type Database = {
           status?: StudentStatus;
           notes?: string | null;
           upcoming_exam_date?: string | null;
+          google_recurring_event_id?: string | null;
         };
         Update: {
           teacher_id?: string;
@@ -142,6 +144,7 @@ export type Database = {
           status?: StudentStatus;
           notes?: string | null;
           upcoming_exam_date?: string | null;
+          google_recurring_event_id?: string | null;
         };
         Relationships: [];
       };
