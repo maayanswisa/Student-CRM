@@ -44,13 +44,15 @@ export function GoogleCalendarSettings({
   async function handleSync() {
     setBusy("sync");
     try {
-      const { synced, recurringSynced, failed } = await syncUpcomingLessons();
+      const { synced, recurringSynced, failed, firstError } = await syncUpcomingLessons();
       const parts: string[] = [];
       if (recurringSynced > 0) parts.push(`${recurringSynced} מערכות שעות קבועות`);
       if (synced > 0) parts.push(`${synced} שיעורים בודדים`);
       if (parts.length > 0) toast.success(`נשלחו ליומן Google: ${parts.join(", ")}`);
-      else toast.success("הכל כבר מסונכרן");
-      if (failed > 0) toast.error(`${failed} פריטים נכשלו בסנכרון`);
+      else if (failed === 0) toast.success("הכל כבר מסונכרן");
+      if (failed > 0) {
+        toast.error(`${failed} פריטים נכשלו בסנכרון${firstError ? `: ${firstError}` : ""}`);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

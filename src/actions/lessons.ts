@@ -36,7 +36,13 @@ async function syncLessonToGoogle(supabase: SupabaseServerClient, lessonId: stri
     if (isRecurringPatternOccurrence(lesson.date_time, student)) return;
 
     const sessionLabel = await getSessionLabelServer();
-    const eventId = await upsertGoogleEvent(lesson.teacher_id, lesson, student, sessionLabel.singular);
+    const { id: eventId, error } = await upsertGoogleEvent(
+      lesson.teacher_id,
+      lesson,
+      student,
+      sessionLabel.singular
+    );
+    if (error) console.error("Lesson -> Google Calendar sync failed", error);
     if (eventId && eventId !== lesson.google_event_id) {
       await supabase.from("lessons").update({ google_event_id: eventId }).eq("id", lessonId);
     }

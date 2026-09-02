@@ -49,7 +49,7 @@ async function syncStudentRecurringEvent(supabase: SupabaseServerClient, student
     }
 
     const sessionLabel = await getSessionLabelServer();
-    const eventId = await upsertRecurringGoogleEvent(
+    const { id: eventId, error } = await upsertRecurringGoogleEvent(
       student.teacher_id,
       {
         student_name: student.student_name,
@@ -61,6 +61,7 @@ async function syncStudentRecurringEvent(supabase: SupabaseServerClient, student
       },
       sessionLabel.singular
     );
+    if (error) console.error("Student -> Google Calendar recurring sync failed", error);
     if (eventId && eventId !== student.google_recurring_event_id) {
       await supabase
         .from("students")

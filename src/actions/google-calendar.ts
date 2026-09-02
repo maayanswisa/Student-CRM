@@ -55,6 +55,7 @@ export interface SyncResult {
   synced: number;
   recurringSynced: number;
   failed: number;
+  firstError: string | null;
 }
 
 export async function syncUpcomingLessons(): Promise<SyncResult> {
@@ -73,6 +74,7 @@ export async function syncUpcomingLessons(): Promise<SyncResult> {
   const sessionLabel = await getSessionLabelServer();
   let recurringSynced = 0;
   let failed = 0;
+  let firstError: string | null = null;
 
   // Students with a fixed weekly schedule get one recurring event each,
   // independent of any individual lesson row.
@@ -85,7 +87,7 @@ export async function syncUpcomingLessons(): Promise<SyncResult> {
 
   for (const student of recurringStudents ?? []) {
     if (student.preferred_learning_day.length === 0 || !student.preferred_learning_time) continue;
-    const eventId = await upsertRecurringGoogleEvent(
+    const { id: eventId, error: upsertError } = await upsertRecurringGoogleEvent(
       teacherId,
       {
         student_name: student.student_name,
@@ -102,6 +104,7 @@ export async function syncUpcomingLessons(): Promise<SyncResult> {
       recurringSynced++;
     } else {
       failed++;
+      firstError ??= upsertError;
     }
   }
 
@@ -128,16 +131,22 @@ export async function syncUpcomingLessons(): Promise<SyncResult> {
     const student = studentById.get(lesson.student_id);
     if (!student) continue;
     if (isRecurringPatternOccurrence(lesson.date_time, student)) continue;
-    const eventId = await upsertGoogleEvent(teacherId, lesson, student, sessionLabel.singular);
+    const { id: eventId, error: upsertError } = await upsertGoogleEvent(
+      teacherId,
+      lesson,
+      student,
+      sessionLabel.singular
+    );
     if (eventId) {
       await supabase.from("lessons").update({ google_event_id: eventId }).eq("id", lesson.id);
       synced++;
     } else {
       failed++;
+      firstError ??= upsertError;
     }
   }
 
   revalidatePath("/calendar");
   revalidatePath("/students");
-  return { synced, recurringSynced, failed };
+  return { synced, recurringSynced, failed, firstError };
 }

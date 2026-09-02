@@ -173,19 +173,27 @@ function buildEventPayload(lesson: Lesson, student: EventStudent, sessionLabel: 
   };
 }
 
+export interface EventUpsertResult {
+  id: string | null;
+  error: string | null;
+}
+
 /**
  * Creates the event if `existingEventId` is null, otherwise updates it in
- * place. Returns the id to persist, or the (unchanged) existing id on
- * failure - sync is always best-effort and must never throw.
+ * place. Returns the id to persist, or the (unchanged) existing id plus an
+ * `error` describing why on failure - sync is always best-effort and must
+ * never throw.
  */
 async function putEvent(
   teacherId: string,
   existingEventId: string | null,
   payload: Record<string, unknown>
-): Promise<string | null> {
+): Promise<EventUpsertResult> {
   try {
     const accessToken = await getValidAccessToken(teacherId);
-    if (!accessToken) return null;
+    if (!accessToken) {
+      return { id: existingEventId, error: "אין חיבור תקף ליומן Google (אין טוקן)" };
+    }
 
     const url = existingEventId
       ? `${GOOGLE_CALENDAR_EVENTS_URL}/${existingEventId}`
@@ -201,15 +209,16 @@ async function putEvent(
     });
 
     if (!res.ok) {
-      console.error("Google event upsert failed", await res.text());
-      return existingEventId;
+      const text = await res.text();
+      console.error("Google event upsert failed", text);
+      return { id: existingEventId, error: `Google ${res.status}: ${text.slice(0, 300)}` };
     }
 
     const data = await res.json();
-    return data.id ?? null;
+    return { id: data.id ?? null, error: null };
   } catch (err) {
     console.error("Google event upsert threw", err);
-    return existingEventId;
+    return { id: existingEventId, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
@@ -224,7 +233,7 @@ export async function upsertGoogleEvent(
   lesson: Lesson,
   student: EventStudent,
   sessionLabel: string
-): Promise<string | null> {
+): Promise<EventUpsertResult> {
   const payload = buildEventPayload(lesson, student, sessionLabel);
   return putEvent(teacherId, lesson.google_event_id, payload);
 }
@@ -292,9 +301,9 @@ export async function upsertRecurringGoogleEvent(
   teacherId: string,
   student: RecurringEventStudent,
   sessionLabel: string
-): Promise<string | null> {
+): Promise<EventUpsertResult> {
   const payload = buildRecurringEventPayload(student, sessionLabel);
-  if (!payload) return null;
+  if (!payload) return { id: null, error: "אין יום/שעה קבועים תקינים" };
   return putEvent(teacherId, student.google_recurring_event_id, payload);
 }
 
