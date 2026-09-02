@@ -5,7 +5,39 @@ import { createClient } from "@/lib/supabase/server";
 import { lessonSchema, type LessonFormValues } from "@/lib/validation/lesson";
 import { PAYMENT_METHOD_LABELS, WEEK_DAYS } from "@/lib/validation/student";
 import { getEntityLabelServer } from "@/lib/entity-label-server";
+import { getSessionLabelServer } from "@/lib/session-label-server";
+import { deleteGoogleEvent, hasGoogleCalendarConnection, upsertGoogleEvent } from "@/lib/google-calendar";
 import type { PaymentMethod } from "@/types/database";
+
+type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
+
+// Best-effort: pushes the lesson's current time/student to Google Calendar
+// (create or update the mirrored event) if the teacher has connected one.
+// Never throws - a Google API hiccup must never block saving a lesson.
+async function syncLessonToGoogle(supabase: SupabaseServerClient, lessonId: string) {
+  try {
+    const { data: lesson } = await supabase.from("lessons").select("*").eq("id", lessonId).single();
+    if (!lesson) return;
+
+    const connected = await hasGoogleCalendarConnection(lesson.teacher_id);
+    if (!connected) return;
+
+    const { data: student } = await supabase
+      .from("students")
+      .select("student_name, address")
+      .eq("id", lesson.student_id)
+      .single();
+    if (!student) return;
+
+    const sessionLabel = await getSessionLabelServer();
+    const eventId = await upsertGoogleEvent(lesson.teacher_id, lesson, student, sessionLabel.singular);
+    if (eventId && eventId !== lesson.google_event_id) {
+      await supabase.from("lessons").update({ google_event_id: eventId }).eq("id", lessonId);
+    }
+  } catch (err) {
+    console.error("Lesson -> Google Calendar sync failed", err);
+  }
+}
 
 function combineDateAndTime(date: Date, time: string | null): Date {
   const d = new Date(date);
@@ -153,6 +185,7 @@ export async function createLesson(values: LessonFormValues) {
 
   if (error) throw new Error(error.message);
 
+  await syncLessonToGoogle(supabase, data.id);
   revalidateLessonPaths(parsed.student_id);
   return data;
 }
@@ -176,6 +209,7 @@ export async function updateLesson(
 
   if (error) throw new Error(error.message);
 
+  await syncLessonToGoogle(supabase, id);
   revalidateLessonPaths(studentId);
 }
 
@@ -196,12 +230,26 @@ export async function cancelLesson(
   timing: "in_time" | "late"
 ) {
   const supabase = await createClient();
+
+  // Cancelled lessons free up the slot - read the mirrored Google event
+  // before clearing it so it can be removed, keeping the calendar accurate.
+  const { data: existing } = await supabase
+    .from("lessons")
+    .select("teacher_id, google_event_id")
+    .eq("id", id)
+    .maybeSingle();
+
   const { error } = await supabase
     .from("lessons")
-    .update({ status: timing === "in_time" ? "cancelled_in_time" : "cancelled_late" })
+    .update({
+      status: timing === "in_time" ? "cancelled_in_time" : "cancelled_late",
+      google_event_id: null,
+    })
     .eq("id", id);
 
   if (error) throw new Error(error.message);
+
+  if (existing?.google_event_id) await deleteGoogleEvent(existing.teacher_id, existing.google_event_id);
   revalidateLessonPaths(studentId);
 }
 
@@ -237,9 +285,18 @@ export async function markLessonUnpaid(id: string, studentId: string) {
 
 export async function deleteLesson(id: string, studentId: string) {
   const supabase = await createClient();
+
+  const { data: existing } = await supabase
+    .from("lessons")
+    .select("teacher_id, google_event_id")
+    .eq("id", id)
+    .maybeSingle();
+
   const { error } = await supabase.from("lessons").delete().eq("id", id);
 
   if (error) throw new Error(error.message);
+
+  if (existing?.google_event_id) await deleteGoogleEvent(existing.teacher_id, existing.google_event_id);
   revalidateLessonPaths(studentId);
 }
 
@@ -305,6 +362,7 @@ export async function ensureLessonForDate(
 
   if (error) throw new Error(error.message);
 
+  await syncLessonToGoogle(supabase, data.id);
   revalidateLessonPaths(studentId);
   return data.id;
 }

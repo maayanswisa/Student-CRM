@@ -47,6 +47,16 @@ export type Lesson = {
   payment_method: PaymentMethod | null;
   payment_date: string | null;
   lesson_summary: string | null;
+  google_event_id: string | null;
+};
+
+export type GoogleCalendarConnection = {
+  teacher_id: string;
+  access_token: string;
+  refresh_token: string;
+  token_expires_at: string;
+  google_email: string | null;
+  created_at: string;
 };
 
 export type LessonWithStudent = Lesson & {
@@ -148,6 +158,7 @@ export type Database = {
           payment_method?: PaymentMethod | null;
           payment_date?: string | null;
           lesson_summary?: string | null;
+          google_event_id?: string | null;
         };
         Update: {
           teacher_id?: string;
@@ -160,6 +171,24 @@ export type Database = {
           payment_method?: PaymentMethod | null;
           payment_date?: string | null;
           lesson_summary?: string | null;
+          google_event_id?: string | null;
+        };
+        Relationships: [];
+      };
+      google_calendar_connections: {
+        Row: GoogleCalendarConnection;
+        Insert: {
+          teacher_id?: string;
+          access_token: string;
+          refresh_token: string;
+          token_expires_at: string;
+          google_email?: string | null;
+        };
+        Update: {
+          access_token?: string;
+          refresh_token?: string;
+          token_expires_at?: string;
+          google_email?: string | null;
         };
         Relationships: [];
       };
