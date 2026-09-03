@@ -62,6 +62,10 @@ function dayRank(student: Student): number {
   return Math.min(...student.preferred_learning_day.map((d) => DAY_RANK[d] ?? 999));
 }
 
+function timeRank(student: Student): string {
+  return student.preferred_learning_time ?? "99:99";
+}
+
 type SortKey = "grade" | "day";
 
 const STATUS_LABEL: Record<Student["status"], string> = {
@@ -95,7 +99,9 @@ export function StudentTable({ students }: { students: Student[] }) {
   const displayedStudents = sort
     ? [...order].sort((a, b) => {
         const diff =
-          sort.key === "grade" ? gradeRank(a.grade) - gradeRank(b.grade) : dayRank(a) - dayRank(b);
+          sort.key === "grade"
+            ? gradeRank(a.grade) - gradeRank(b.grade)
+            : dayRank(a) - dayRank(b) || timeRank(a).localeCompare(timeRank(b));
         return sort.dir === "asc" ? diff : -diff;
       })
     : order;
