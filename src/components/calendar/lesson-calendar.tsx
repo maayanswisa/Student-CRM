@@ -174,7 +174,7 @@ export function LessonCalendar({
         !scheduledStudentIds.has(s.id) &&
         (!s.is_biweekly || !s.biweekly_anchor_date || isBiweeklyActiveWeek(s.biweekly_anchor_date, date))
     );
-    return [
+    const items: DayItem[] = [
       ...dayLessons.map((lesson) => ({ type: "lesson" as const, key: lesson.id, lesson })),
       ...recurringStudents.map((student) => ({
         type: "recurring" as const,
@@ -183,6 +183,7 @@ export function LessonCalendar({
         date,
       })),
     ];
+    return items.sort((a, b) => dayItemTime(a) - dayItemTime(b));
   }
 
   function goPrev() {
@@ -677,9 +678,7 @@ export function LessonCalendar({
         </div>
       ) : view === "day" ? (
         <div className="flex flex-col gap-2">
-          {dayItemsFor(anchor)
-            .sort((a, b) => dayItemTime(a) - dayItemTime(b))
-            .map(renderDayRow)}
+          {dayItemsFor(anchor).map(renderDayRow)}
           {dayItemsFor(anchor).length === 0 && (
             <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
               אין {sessionLabel.plural} ביום זה
