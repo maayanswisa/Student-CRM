@@ -58,6 +58,8 @@ async function syncStudentRecurringEvent(supabase: SupabaseServerClient, student
         preferred_learning_time: student.preferred_learning_time as string,
         default_lesson_duration_minutes: student.default_lesson_duration_minutes,
         google_recurring_event_id: student.google_recurring_event_id,
+        is_biweekly: student.is_biweekly,
+        biweekly_anchor_date: student.biweekly_anchor_date,
       },
       sessionLabel.singular
     );
@@ -182,6 +184,8 @@ function toRow(values: StudentFormInput) {
     default_lesson_duration_minutes: parsed.default_lesson_duration_minutes,
     preferred_learning_day: parsed.preferred_learning_day,
     preferred_learning_time: parsed.preferred_learning_time || null,
+    is_biweekly: parsed.is_biweekly,
+    biweekly_anchor_date: parsed.biweekly_anchor_date || null,
     status: parsed.status,
     notes: parsed.notes || null,
     upcoming_exam_date: parsed.upcoming_exam_date || null,

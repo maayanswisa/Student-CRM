@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import {
@@ -25,6 +25,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -86,6 +87,31 @@ function normalizeTime(raw: string): string {
   return trimmed;
 }
 
+function toDateInputValue(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+// Suggests the first "on" date for a new biweekly slot: the next upcoming
+// date (today or later) matching one of the selected preferred days.
+function nextOccurrenceDateString(days: string[]): string {
+  const dayIndices = days
+    .map((d) => WEEK_DAYS.indexOf(d as (typeof WEEK_DAYS)[number]))
+    .filter((i) => i >= 0);
+  if (dayIndices.length === 0) return "";
+  const now = new Date();
+  for (let offset = 0; offset < 7; offset++) {
+    const candidate = new Date(now);
+    candidate.setDate(now.getDate() + offset);
+    if (dayIndices.includes(candidate.getDay())) {
+      return toDateInputValue(candidate);
+    }
+  }
+  return "";
+}
+
 const emptyValues: StudentFormInput = {
   student_name: "",
   mother_name: "",
@@ -103,6 +129,8 @@ const emptyValues: StudentFormInput = {
   default_lesson_duration_minutes: 60,
   preferred_learning_day: [],
   preferred_learning_time: "",
+  is_biweekly: false,
+  biweekly_anchor_date: "",
   status: "active",
   notes: "",
   upcoming_exam_date: "",
@@ -126,6 +154,8 @@ function studentToValues(student: Student): StudentFormInput {
     default_lesson_duration_minutes: student.default_lesson_duration_minutes,
     preferred_learning_day: student.preferred_learning_day,
     preferred_learning_time: student.preferred_learning_time ?? "",
+    is_biweekly: student.is_biweekly,
+    biweekly_anchor_date: student.biweekly_anchor_date ?? "",
     status: student.status,
     notes: student.notes ?? "",
     upcoming_exam_date: student.upcoming_exam_date ?? "",
@@ -156,11 +186,15 @@ export function StudentFormDialog({
     handleSubmit,
     control,
     reset,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm<StudentFormInput, unknown, StudentFormValues>({
     resolver: zodResolver(studentSchema),
     values,
   });
+  const watchedDays = useWatch({ control, name: "preferred_learning_day" });
+  const isBiweekly = useWatch({ control, name: "is_biweekly" });
 
   async function onSubmit(values: StudentFormValues) {
     setSubmitting(true);
@@ -403,6 +437,55 @@ export function StudentFormDialog({
                 <Input id="upcoming_exam_date" type="date" {...register("upcoming_exam_date")} />
               </Field>
             </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+              <div>
+                <FieldLabel htmlFor="is_biweekly">שיעור אחת לשבועיים</FieldLabel>
+                <p className="text-xs text-muted-foreground">
+                  השיעור יופיע ביומן פעם בשבועיים בלבד, לא כל שבוע
+                </p>
+              </div>
+              <Controller
+                control={control}
+                name="is_biweekly"
+                render={({ field }) => (
+                  <Switch
+                    id="is_biweekly"
+                    checked={!!field.value}
+                    onCheckedChange={(checked) => {
+                      field.onChange(checked);
+                      if (checked && !getValues("biweekly_anchor_date")) {
+                        setValue("biweekly_anchor_date", nextOccurrenceDateString(watchedDays), {
+                          shouldValidate: true,
+                        });
+                      }
+                    }}
+                  />
+                )}
+              />
+            </div>
+
+            {isBiweekly && (
+              <Field>
+                <FieldLabel htmlFor="biweekly_anchor_date">תאריך השיעור הראשון</FieldLabel>
+                <Controller
+                  control={control}
+                  name="biweekly_anchor_date"
+                  render={({ field }) => (
+                    <Input
+                      id="biweekly_anchor_date"
+                      type="date"
+                      value={field.value ?? ""}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                    />
+                  )}
+                />
+                {errors.biweekly_anchor_date && (
+                  <FieldError>{errors.biweekly_anchor_date.message}</FieldError>
+                )}
+              </Field>
+            )}
 
             <Field>
               <FieldLabel htmlFor="status">סטטוס</FieldLabel>

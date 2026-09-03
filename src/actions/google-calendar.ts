@@ -96,6 +96,8 @@ export async function syncUpcomingLessons(): Promise<SyncResult> {
         preferred_learning_time: student.preferred_learning_time,
         default_lesson_duration_minutes: student.default_lesson_duration_minutes,
         google_recurring_event_id: null,
+        is_biweekly: student.is_biweekly,
+        biweekly_anchor_date: student.biweekly_anchor_date,
       },
       sessionLabel.singular
     );
@@ -119,7 +121,9 @@ export async function syncUpcomingLessons(): Promise<SyncResult> {
       .gte("date_time", new Date().toISOString()),
     supabase
       .from("students")
-      .select("id, student_name, address, preferred_learning_day, preferred_learning_time"),
+      .select(
+        "id, student_name, address, preferred_learning_day, preferred_learning_time, is_biweekly, biweekly_anchor_date"
+      ),
   ]);
 
   if (error) throw new Error(error.message);

@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { WEEK_DAYS } from "@/lib/validation/student";
+import { isBiweeklyActiveWeek } from "@/lib/biweekly";
 import type { GoogleCalendarConnection, Lesson } from "@/types/database";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -18,7 +19,12 @@ const SCOPE = "https://www.googleapis.com/auth/calendar.events";
 // must NOT also get an individual one - that would be a duplicate.
 export function isRecurringPatternOccurrence(
   dateTimeIso: string,
-  student: { preferred_learning_day: string[]; preferred_learning_time: string | null }
+  student: {
+    preferred_learning_day: string[];
+    preferred_learning_time: string | null;
+    is_biweekly?: boolean;
+    biweekly_anchor_date?: string | null;
+  }
 ): boolean {
   if (!student.preferred_learning_time || student.preferred_learning_day.length === 0) return false;
   const date = new Date(dateTimeIso);
@@ -26,7 +32,11 @@ export function isRecurringPatternOccurrence(
   if (!student.preferred_learning_day.includes(dayLetter)) return false;
   const hh = String(date.getHours()).padStart(2, "0");
   const mm = String(date.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm}` === student.preferred_learning_time;
+  if (`${hh}:${mm}` !== student.preferred_learning_time) return false;
+  if (student.is_biweekly && student.biweekly_anchor_date) {
+    return isBiweeklyActiveWeek(student.biweekly_anchor_date, date);
+  }
+  return true;
 }
 
 function getClientCredentials() {
@@ -269,6 +279,18 @@ interface RecurringEventStudent {
   preferred_learning_time: string;
   default_lesson_duration_minutes: number;
   google_recurring_event_id: string | null;
+  is_biweekly: boolean;
+  biweekly_anchor_date: string | null;
+}
+
+// For a biweekly slot, DTSTART must actually land in an "on" week - Google
+// derives every future occurrence's parity from it - so it's anchored to
+// the stored reference date instead of just the next matching weekday.
+function anchoredStart(anchorDate: string, time: string): Date {
+  const [h, m] = time.split(":").map(Number);
+  const start = new Date(`${anchorDate}T00:00:00`);
+  start.setHours(Number.isNaN(h) ? 0 : h, Number.isNaN(m) ? 0 : m, 0, 0);
+  return start;
 }
 
 function buildRecurringEventPayload(student: RecurringEventStudent, sessionLabel: string) {
@@ -277,16 +299,20 @@ function buildRecurringEventPayload(student: RecurringEventStudent, sessionLabel
     .filter((i) => i >= 0);
   if (dayIndices.length === 0) return null;
 
-  const start = nextOccurrenceStart(dayIndices, student.preferred_learning_time);
+  const isBiweekly = student.is_biweekly && !!student.biweekly_anchor_date;
+  const start = isBiweekly
+    ? anchoredStart(student.biweekly_anchor_date as string, student.preferred_learning_time)
+    : nextOccurrenceStart(dayIndices, student.preferred_learning_time);
   const end = new Date(start.getTime() + student.default_lesson_duration_minutes * 60_000);
   const byDay = dayIndices.map((i) => GOOGLE_BYDAY[i]).join(",");
+  const interval = isBiweekly ? ";INTERVAL=2" : "";
 
   return {
     summary: `${sessionLabel} - ${student.student_name}`,
     location: student.address ?? undefined,
     start: { dateTime: start.toISOString() },
     end: { dateTime: end.toISOString() },
-    recurrence: [`RRULE:FREQ=WEEKLY;BYDAY=${byDay}`],
+    recurrence: [`RRULE:FREQ=WEEKLY${interval};BYDAY=${byDay}`],
   };
 }
 

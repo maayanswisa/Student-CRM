@@ -36,6 +36,8 @@ export type Student = {
   sort_order: number;
   preferred_learning_day: string[];
   preferred_learning_time: string | null;
+  is_biweekly: boolean;
+  biweekly_anchor_date: string | null;
   status: StudentStatus;
   notes: string | null;
   upcoming_exam_date: string | null;
@@ -125,6 +127,8 @@ export type Database = {
           sort_order?: number;
           preferred_learning_day: string[];
           preferred_learning_time?: string | null;
+          is_biweekly?: boolean;
+          biweekly_anchor_date?: string | null;
           status?: StudentStatus;
           notes?: string | null;
           upcoming_exam_date?: string | null;
@@ -149,6 +153,8 @@ export type Database = {
           sort_order?: number;
           preferred_learning_day?: string[];
           preferred_learning_time?: string | null;
+          is_biweekly?: boolean;
+          biweekly_anchor_date?: string | null;
           status?: StudentStatus;
           notes?: string | null;
           upcoming_exam_date?: string | null;

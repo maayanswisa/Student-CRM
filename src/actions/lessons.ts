@@ -33,7 +33,9 @@ async function syncLessonToGoogle(supabase: SupabaseServerClient, lessonId: stri
 
     const { data: student } = await supabase
       .from("students")
-      .select("student_name, address, preferred_learning_day, preferred_learning_time")
+      .select(
+        "student_name, address, preferred_learning_day, preferred_learning_time, is_biweekly, biweekly_anchor_date"
+      )
       .eq("id", lesson.student_id)
       .single();
     if (!student) return;

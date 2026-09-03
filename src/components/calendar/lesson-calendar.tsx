@@ -54,6 +54,7 @@ import {
   isSameDay,
 } from "@/lib/calendar";
 import { lessonStatusRowClass, lessonStatusLabel } from "@/lib/lesson-style";
+import { isBiweeklyActiveWeek } from "@/lib/biweekly";
 import { LessonFormDialog } from "@/components/lessons/lesson-form";
 import { MarkPaidDialog } from "@/components/lessons/mark-paid-dialog";
 import { CancelLessonDialog } from "@/components/lessons/cancel-lesson-dialog";
@@ -168,7 +169,10 @@ export function LessonCalendar({
     const scheduledStudentIds = new Set(dayLessons.map((l) => l.student_id));
     const letter = WEEK_DAYS[date.getDay()];
     const recurringStudents = students.filter(
-      (s) => s.preferred_learning_day.includes(letter) && !scheduledStudentIds.has(s.id)
+      (s) =>
+        s.preferred_learning_day.includes(letter) &&
+        !scheduledStudentIds.has(s.id) &&
+        (!s.is_biweekly || !s.biweekly_anchor_date || isBiweeklyActiveWeek(s.biweekly_anchor_date, date))
     );
     return [
       ...dayLessons.map((lesson) => ({ type: "lesson" as const, key: lesson.id, lesson })),
