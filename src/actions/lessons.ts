@@ -2,7 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { lessonSchema, type LessonFormValues } from "@/lib/validation/lesson";
+import {
+  lessonSchema,
+  CANCEL_REASON_TIMING,
+  type LessonFormValues,
+} from "@/lib/validation/lesson";
 import { PAYMENT_METHOD_LABELS, WEEK_DAYS } from "@/lib/validation/student";
 import { getEntityLabelServer } from "@/lib/entity-label-server";
 import { getSessionLabelServer } from "@/lib/session-label-server";
@@ -12,7 +16,7 @@ import {
   isRecurringPatternOccurrence,
   upsertGoogleEvent,
 } from "@/lib/google-calendar";
-import type { PaymentMethod } from "@/types/database";
+import type { CancelReason, PaymentMethod } from "@/types/database";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -239,9 +243,10 @@ export async function markLessonCompleted(id: string, studentId: string) {
 export async function cancelLesson(
   id: string,
   studentId: string,
-  timing: "in_time" | "late"
+  reason: CancelReason
 ) {
   const supabase = await createClient();
+  const timing = CANCEL_REASON_TIMING[reason];
 
   // Cancelled lessons free up the slot - read the mirrored Google event
   // before clearing it so it can be removed, keeping the calendar accurate.
@@ -255,6 +260,7 @@ export async function cancelLesson(
     .from("lessons")
     .update({
       status: timing === "in_time" ? "cancelled_in_time" : "cancelled_late",
+      cancel_reason: reason,
       google_event_id: null,
     })
     .eq("id", id);

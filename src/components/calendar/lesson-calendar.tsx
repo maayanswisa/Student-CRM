@@ -14,6 +14,7 @@ import {
   Wallet,
   MapPin,
   ListChecks,
+  Trash2,
 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -55,10 +56,12 @@ import {
 import { lessonStatusRowClass, lessonStatusLabel } from "@/lib/lesson-style";
 import { LessonFormDialog } from "@/components/lessons/lesson-form";
 import { MarkPaidDialog } from "@/components/lessons/mark-paid-dialog";
+import { CancelLessonDialog } from "@/components/lessons/cancel-lesson-dialog";
 import {
   ensureLessonForDate,
   markLessonCompleted,
   cancelLesson,
+  deleteLesson,
   checkLessonConflict,
   type LessonConflict,
 } from "@/actions/lessons";
@@ -66,7 +69,7 @@ import { WEEK_DAYS } from "@/lib/validation/student";
 import { addressDetails } from "@/lib/address";
 import { useEntityLabel } from "@/components/providers/entity-label-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
-import type { LessonWithStudent, Student } from "@/types/database";
+import type { CancelReason, LessonWithStudent, Student } from "@/types/database";
 
 function wazeUrl(address: string): string {
   return `waze://?q=${encodeURIComponent(address)}&navigate=yes`;
@@ -133,9 +136,14 @@ export function LessonCalendar({
   const [recurringConflict, setRecurringConflict] = useState<{
     student: Student;
     date: Date;
-    status: "completed" | "cancelled_in_time" | "cancelled_late";
     conflict: LessonConflict;
   } | null>(null);
+  const [cancellingLesson, setCancellingLesson] = useState<LessonWithStudent | null>(null);
+  const [cancellingRecurring, setCancellingRecurring] = useState<{
+    student: Student;
+    date: Date;
+  } | null>(null);
+  const [deletingLesson, setDeletingLesson] = useState<LessonWithStudent | null>(null);
 
   const lessonsByDay = useMemo(() => {
     const map = new Map<string, LessonWithStudent[]>();
@@ -218,11 +226,7 @@ export function LessonCalendar({
     });
   }
 
-  async function markRecurring(
-    student: Student,
-    date: Date,
-    status: "completed" | "cancelled_in_time" | "cancelled_late"
-  ) {
+  async function markRecurringCompleted(student: Student, date: Date) {
     const key = `recurring-${student.id}-${date.toDateString()}`;
     setBusyKey(key);
     try {
@@ -234,10 +238,10 @@ export function LessonCalendar({
         student.id
       );
       if (found) {
-        setRecurringConflict({ student, date, status, conflict: found });
+        setRecurringConflict({ student, date, conflict: found });
         return;
       }
-      await proceedMarkRecurring(student, date, status);
+      await proceedMarkRecurringCompleted(student, date);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
@@ -245,11 +249,7 @@ export function LessonCalendar({
     }
   }
 
-  async function proceedMarkRecurring(
-    student: Student,
-    date: Date,
-    status: "completed" | "cancelled_in_time" | "cancelled_late"
-  ) {
+  async function proceedMarkRecurringCompleted(student: Student, date: Date) {
     const key = `recurring-${student.id}-${date.toDateString()}`;
     setBusyKey(key);
     try {
@@ -260,13 +260,8 @@ export function LessonCalendar({
         student.hourly_rate,
         student.default_lesson_duration_minutes
       );
-      if (status === "completed") {
-        await markLessonCompleted(lessonId, student.id);
-        toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("התקיים", "התקיימה")}`);
-      } else {
-        await cancelLesson(lessonId, student.id, status === "cancelled_in_time" ? "in_time" : "late");
-        toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("בוטל", "בוטלה")}`);
-      }
+      await markLessonCompleted(lessonId, student.id);
+      toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("התקיים", "התקיימה")}`);
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
@@ -276,24 +271,39 @@ export function LessonCalendar({
     }
   }
 
-  async function markLessonStatus(
-    lesson: LessonWithStudent,
-    status: "completed" | "cancelled_in_time" | "cancelled_late"
-  ) {
+  async function cancelRecurring(student: Student, date: Date, reason: CancelReason) {
+    const dateIso = combineDateAndTime(date, student.preferred_learning_time).toISOString();
+    const lessonId = await ensureLessonForDate(
+      student.id,
+      dateIso,
+      student.hourly_rate,
+      student.default_lesson_duration_minutes
+    );
+    await cancelLesson(lessonId, student.id, reason);
+  }
+
+  async function markLessonCompletedStatus(lesson: LessonWithStudent) {
     setBusyKey(lesson.id);
     try {
-      if (status === "completed") {
-        await markLessonCompleted(lesson.id, lesson.student_id);
-        toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("התקיים", "התקיימה")}`);
-      } else {
-        await cancelLesson(lesson.id, lesson.student_id, status === "cancelled_in_time" ? "in_time" : "late");
-        toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("בוטל", "בוטלה")}`);
-      }
+      await markLessonCompleted(lesson.id, lesson.student_id);
+      toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("התקיים", "התקיימה")}`);
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
       setBusyKey(null);
+    }
+  }
+
+  async function removeLesson(lesson: LessonWithStudent) {
+    try {
+      await deleteLesson(lesson.id, lesson.student_id);
+      toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("נמחק", "נמחקה")}`);
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "משהו השתבש");
+    } finally {
+      setDeletingLesson(null);
     }
   }
 
@@ -405,17 +415,13 @@ export function LessonCalendar({
           }
         />
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => markRecurring(student, date, "completed")}>
+          <DropdownMenuItem onClick={() => markRecurringCompleted(student, date)}>
             <CheckCircle2 className="size-4 text-green-600" />
             {sessionLabel.singular} {sessionLabel.verb("התקיים", "התקיימה")}
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => markRecurring(student, date, "cancelled_in_time")}>
+          <DropdownMenuItem onClick={() => setCancellingRecurring({ student, date })}>
             <XCircle className="size-4 text-red-600" />
-            התבטל בזמן
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => markRecurring(student, date, "cancelled_late")}>
-            <XCircle className="size-4 text-red-600" />
-            התבטל באיחור
+            ביטול...
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => openRecurringSlot(student, date)}>
             <Pencil className="size-4" />
@@ -489,23 +495,15 @@ export function LessonCalendar({
             />
             <DropdownMenuContent align="end">
               {lesson.status !== "completed" && (
-                <DropdownMenuItem onClick={() => markLessonStatus(lesson, "completed")}>
+                <DropdownMenuItem onClick={() => markLessonCompletedStatus(lesson)}>
                   <CheckCircle2 className="size-4 text-green-600" />
                   סימון כהושלם
                 </DropdownMenuItem>
               )}
-              {lesson.status !== "cancelled_in_time" && (
-                <DropdownMenuItem onClick={() => markLessonStatus(lesson, "cancelled_in_time")}>
-                  <XCircle className="size-4 text-red-600" />
-                  ביטול בזמן
-                </DropdownMenuItem>
-              )}
-              {lesson.status !== "cancelled_late" && (
-                <DropdownMenuItem onClick={() => markLessonStatus(lesson, "cancelled_late")}>
-                  <XCircle className="size-4 text-red-600" />
-                  ביטול באיחור
-                </DropdownMenuItem>
-              )}
+              <DropdownMenuItem onClick={() => setCancellingLesson(lesson)}>
+                <XCircle className="size-4 text-red-600" />
+                ביטול...
+              </DropdownMenuItem>
               {lesson.status === "completed" && !lesson.is_paid && (
                 <DropdownMenuItem onClick={() => setPayingLesson(lesson)}>
                   <Wallet className="size-4" />
@@ -515,6 +513,10 @@ export function LessonCalendar({
               <DropdownMenuItem onClick={() => setEditingLesson(lesson)}>
                 <Pencil className="size-4" />
                 עריכת פרטים
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onClick={() => setDeletingLesson(lesson)}>
+                <Trash2 className="size-4" />
+                מחיקת {sessionLabel.singular}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -562,17 +564,13 @@ export function LessonCalendar({
             }
           />
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => markRecurring(student, date, "completed")}>
+            <DropdownMenuItem onClick={() => markRecurringCompleted(student, date)}>
               <CheckCircle2 className="size-4 text-green-600" />
               {sessionLabel.singular} {sessionLabel.verb("התקיים", "התקיימה")}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => markRecurring(student, date, "cancelled_in_time")}>
+            <DropdownMenuItem onClick={() => setCancellingRecurring({ student, date })}>
               <XCircle className="size-4 text-red-600" />
-              התבטל בזמן
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => markRecurring(student, date, "cancelled_late")}>
-              <XCircle className="size-4 text-red-600" />
-              התבטל באיחור
+              ביטול...
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => openRecurringSlot(student, date)}>
               <Pencil className="size-4" />
@@ -831,14 +829,46 @@ export function LessonCalendar({
               disabled={!!busyKey}
               onClick={() =>
                 recurringConflict &&
-                proceedMarkRecurring(
-                  recurringConflict.student,
-                  recurringConflict.date,
-                  recurringConflict.status
-                )
+                proceedMarkRecurringCompleted(recurringConflict.student, recurringConflict.date)
               }
             >
               קביעה בכל זאת
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {cancellingLesson && (
+        <CancelLessonDialog
+          open={!!cancellingLesson}
+          onOpenChange={(open) => !open && setCancellingLesson(null)}
+          onConfirm={(reason) => cancelLesson(cancellingLesson.id, cancellingLesson.student_id, reason)}
+        />
+      )}
+
+      {cancellingRecurring && (
+        <CancelLessonDialog
+          open={!!cancellingRecurring}
+          onOpenChange={(open) => !open && setCancellingRecurring(null)}
+          onConfirm={(reason) =>
+            cancelRecurring(cancellingRecurring.student, cancellingRecurring.date, reason)
+          }
+        />
+      )}
+
+      <AlertDialog open={!!deletingLesson} onOpenChange={(open) => !open && setDeletingLesson(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>למחוק את {sessionLabel.singularDefinite}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              הפעולה בלתי הפיכה - {sessionLabel.singularDefinite}{" "}
+              {sessionLabel.verb("יימחק", "תימחק")} לצמיתות מההיסטוריה.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>ביטול</AlertDialogCancel>
+            <AlertDialogAction onClick={() => deletingLesson && removeLesson(deletingLesson)}>
+              מחיקה
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

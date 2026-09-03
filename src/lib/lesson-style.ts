@@ -1,11 +1,17 @@
-import { LESSON_STATUS_LABELS } from "@/lib/validation/lesson";
+import { LESSON_STATUS_LABELS, CANCEL_REASON_LABELS } from "@/lib/validation/lesson";
 import type { Lesson, LessonStatus } from "@/types/database";
 
-export function lessonStatusLabel(lesson: Pick<Lesson, "status" | "is_paid">): string {
+export function lessonStatusLabel(
+  lesson: Pick<Lesson, "status" | "is_paid" | "cancel_reason">
+): string {
   if (lesson.status === "completed") {
     return lesson.is_paid ? "הושלם" : "לא שולם";
   }
-  return LESSON_STATUS_LABELS[lesson.status] ?? lesson.status;
+  const label = LESSON_STATUS_LABELS[lesson.status] ?? lesson.status;
+  if ((lesson.status === "cancelled_in_time" || lesson.status === "cancelled_late") && lesson.cancel_reason) {
+    return `${label} · ${CANCEL_REASON_LABELS[lesson.cancel_reason]}`;
+  }
+  return label;
 }
 
 export function lessonStatusRowClass(

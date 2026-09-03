@@ -8,6 +8,13 @@ export type LessonStatus =
 
 export type PaymentMethod = "bit" | "paybox" | "cash" | "bank_transfer";
 
+export type CancelReason =
+  | "holiday"
+  | "sick"
+  | "no_reason"
+  | "cancelled_in_advance"
+  | "rescheduled";
+
 export type Student = {
   id: string;
   created_at: string;
@@ -49,6 +56,7 @@ export type Lesson = {
   payment_date: string | null;
   lesson_summary: string | null;
   google_event_id: string | null;
+  cancel_reason: CancelReason | null;
 };
 
 export type GoogleCalendarConnection = {
@@ -162,6 +170,7 @@ export type Database = {
           payment_date?: string | null;
           lesson_summary?: string | null;
           google_event_id?: string | null;
+          cancel_reason?: CancelReason | null;
         };
         Update: {
           teacher_id?: string;
@@ -175,6 +184,7 @@ export type Database = {
           payment_date?: string | null;
           lesson_summary?: string | null;
           google_event_id?: string | null;
+          cancel_reason?: CancelReason | null;
         };
         Relationships: [];
       };

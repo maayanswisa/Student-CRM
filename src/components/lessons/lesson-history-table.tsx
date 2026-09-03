@@ -39,6 +39,7 @@ import {
 } from "@/actions/lessons";
 import { MarkPaidDialog } from "./mark-paid-dialog";
 import { LessonFormDialog } from "./lesson-form";
+import { CancelLessonDialog } from "./cancel-lesson-dialog";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validation/student";
 import { lessonStatusRowClass, lessonStatusLabel } from "@/lib/lesson-style";
 import { cn } from "@/lib/utils";
@@ -68,6 +69,7 @@ export function LessonHistoryTable({
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
   const [deletingLesson, setDeletingLesson] = useState<Lesson | null>(null);
+  const [cancellingLesson, setCancellingLesson] = useState<Lesson | null>(null);
 
   async function togglePaid(lesson: Lesson) {
     if (lesson.is_paid) {
@@ -88,16 +90,6 @@ export function LessonHistoryTable({
       toast.success(
         `${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("הושלם", "הושלמה")}`
       );
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "משהו השתבש");
-    }
-  }
-
-  async function cancel(lesson: Lesson, timing: "in_time" | "late") {
-    try {
-      await cancelLesson(lesson.id, studentId, timing);
-      toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("בוטל", "בוטלה")}`);
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
@@ -186,18 +178,10 @@ export function LessonHistoryTable({
                           סימון כהושלם
                         </DropdownMenuItem>
                       )}
-                      {lesson.status !== "cancelled_in_time" && (
-                        <DropdownMenuItem onClick={() => cancel(lesson, "in_time")}>
-                          <XCircle className="size-4" />
-                          ביטול בזמן
-                        </DropdownMenuItem>
-                      )}
-                      {lesson.status !== "cancelled_late" && (
-                        <DropdownMenuItem onClick={() => cancel(lesson, "late")}>
-                          <XCircle className="size-4" />
-                          ביטול באיחור
-                        </DropdownMenuItem>
-                      )}
+                      <DropdownMenuItem onClick={() => setCancellingLesson(lesson)}>
+                        <XCircle className="size-4" />
+                        ביטול...
+                      </DropdownMenuItem>
                       <DropdownMenuItem
                         variant="destructive"
                         onClick={() => setDeletingLesson(lesson)}
@@ -249,6 +233,14 @@ export function LessonHistoryTable({
           lesson={editingLesson}
           open={!!editingLesson}
           onOpenChange={(open) => !open && setEditingLesson(null)}
+        />
+      )}
+
+      {cancellingLesson && (
+        <CancelLessonDialog
+          open={!!cancellingLesson}
+          onOpenChange={(open) => !open && setCancellingLesson(null)}
+          onConfirm={(reason) => cancelLesson(cancellingLesson.id, studentId, reason)}
         />
       )}
     </>

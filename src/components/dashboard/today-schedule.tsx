@@ -13,10 +13,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { CheckCircle2, Wallet, XCircle, ChevronDown, MessageCircle, MoreVertical, Pencil } from "lucide-react";
+import { CheckCircle2, Wallet, XCircle, MessageCircle, MoreVertical, Pencil } from "lucide-react";
 import { markLessonCompleted, cancelLesson } from "@/actions/lessons";
 import { MarkPaidDialog } from "@/components/lessons/mark-paid-dialog";
 import { LessonFormDialog } from "@/components/lessons/lesson-form";
+import { CancelLessonDialog } from "@/components/lessons/cancel-lesson-dialog";
 import { copyToClipboard } from "@/lib/clipboard";
 import { lessonStatusRowClass, lessonStatusLabel } from "@/lib/lesson-style";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,7 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
   const sessionLabel = useSessionLabel();
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<TodayLessonRow | null>(null);
+  const [cancellingLesson, setCancellingLesson] = useState<TodayLessonRow | null>(null);
   const payingLesson = lessons.find((l) => l.id === payingLessonId);
 
   async function complete(lesson: TodayLessonRow) {
@@ -44,16 +46,6 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
       toast.success(
         `${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("הושלם", "הושלמה")}`
       );
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "משהו השתבש");
-    }
-  }
-
-  async function cancel(lesson: TodayLessonRow, timing: "in_time" | "late") {
-    try {
-      await cancelLesson(lesson.id, lesson.student_id, timing);
-      toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("בוטל", "בוטלה")}`);
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
@@ -156,10 +148,8 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={
-                      <Button size="sm" variant="ghost">
-                        <XCircle className="size-4" />
-                        ביטול
-                        <ChevronDown className="size-3" />
+                      <Button size="icon" variant="ghost" className="size-8">
+                        <MoreVertical className="size-4" />
                       </Button>
                     }
                   />
@@ -168,11 +158,9 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
                       <Pencil className="size-4" />
                       עריכה / הוספת פתק
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => cancel(lesson, "in_time")}>
-                      ביטול בזמן
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => cancel(lesson, "late")}>
-                      ביטול באיחור
+                    <DropdownMenuItem onClick={() => setCancellingLesson(lesson)}>
+                      <XCircle className="size-4" />
+                      ביטול...
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -199,18 +187,10 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
                         סימון כהושלם
                       </DropdownMenuItem>
                     )}
-                    {lesson.status !== "cancelled_in_time" && (
-                      <DropdownMenuItem onClick={() => cancel(lesson, "in_time")}>
-                        <XCircle className="size-4" />
-                        ביטול בזמן
-                      </DropdownMenuItem>
-                    )}
-                    {lesson.status !== "cancelled_late" && (
-                      <DropdownMenuItem onClick={() => cancel(lesson, "late")}>
-                        <XCircle className="size-4" />
-                        ביטול באיחור
-                      </DropdownMenuItem>
-                    )}
+                    <DropdownMenuItem onClick={() => setCancellingLesson(lesson)}>
+                      <XCircle className="size-4" />
+                      ביטול...
+                    </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -236,6 +216,14 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
           lesson={editingLesson}
           open={!!editingLesson}
           onOpenChange={(open) => !open && setEditingLesson(null)}
+        />
+      )}
+
+      {cancellingLesson && (
+        <CancelLessonDialog
+          open={!!cancellingLesson}
+          onOpenChange={(open) => !open && setCancellingLesson(null)}
+          onConfirm={(reason) => cancelLesson(cancellingLesson.id, cancellingLesson.student_id, reason)}
         />
       )}
     </Card>

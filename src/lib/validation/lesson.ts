@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CancelReason } from "@/types/database";
 
 export const lessonSchema = z.object({
   student_id: z.string().uuid("יש לבחור מהרשימה"),
@@ -16,4 +17,31 @@ export const LESSON_STATUS_LABELS: Record<string, string> = {
   completed: "הושלם",
   cancelled_in_time: "בוטל בזמן",
   cancelled_late: "בוטל באיחור",
+};
+
+// Order here is also the order shown in the cancel-reason dropdown.
+export const CANCEL_REASONS: CancelReason[] = [
+  "holiday",
+  "sick",
+  "cancelled_in_advance",
+  "rescheduled",
+  "no_reason",
+];
+
+export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {
+  holiday: "חג",
+  sick: "מחלה",
+  cancelled_in_advance: "בוטל מראש",
+  rescheduled: "תואם מחדש ליום אחר",
+  no_reason: "ללא סיבה",
+};
+
+// Whether the cancellation still counts as billable ("late") - kept
+// separate from the reason label since it drives payment logic.
+export const CANCEL_REASON_TIMING: Record<CancelReason, "in_time" | "late"> = {
+  holiday: "in_time",
+  cancelled_in_advance: "in_time",
+  rescheduled: "in_time",
+  sick: "late",
+  no_reason: "late",
 };
