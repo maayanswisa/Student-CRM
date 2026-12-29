@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/popover";
 import { markLessonCompleted, cancelLesson, deleteLesson } from "@/actions/lessons";
 import { MarkPaidDialog } from "./mark-paid-dialog";
+import { PaidSelectionBar, SelectPayable, usePaidSelection } from "./paid-selection";
 import { LessonFormDialog } from "./lesson-form";
 import { CancelLessonDialog } from "./cancel-lesson-dialog";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validation/student";
@@ -76,6 +77,7 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
   const sessionLabel = useSessionLabel();
   const requestPayment = usePaymentRequest();
   const undoCompleted = useUndoCompleted();
+  const selection = usePaidSelection(lessons);
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<LessonRow | null>(null);
   const [deletingLesson, setDeletingLesson] = useState<LessonRow | null>(null);
@@ -123,6 +125,7 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
         <Table>
           <TableHeader>
             <TableRow>
+              {selection.hasPayable && <TableHead className="w-8" />}
               <TableHead>{entityLabel.singular}</TableHead>
               <TableHead>תאריך</TableHead>
               <TableHead>מחיר</TableHead>
@@ -134,6 +137,11 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
           <TableBody>
             {lessons.map((lesson) => (
               <TableRow key={lesson.id} className={cn(lessonStatusRowClass(lesson))}>
+                {selection.hasPayable && (
+                  <TableCell className="pe-0">
+                    <SelectPayable selection={selection} lesson={lesson} />
+                  </TableCell>
+                )}
                 <TableCell>
                   <Link href={`/students/${lesson.student.id}`} className="font-medium hover:underline">
                     {lesson.student.student_name}
@@ -237,6 +245,7 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
           </TableBody>
         </Table>
       </div>
+      <PaidSelectionBar selection={selection} />
 
       <AlertDialog open={!!deletingLesson} onOpenChange={(open) => !open && setDeletingLesson(null)}>
         <AlertDialogContent>
@@ -258,8 +267,7 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
 
       {payingLesson && (
         <MarkPaidDialog
-          lessonId={payingLesson.id}
-          studentId={payingLesson.student_id}
+          lessonIds={[payingLesson.id]}
           open={!!payingLessonId}
           onOpenChange={(open) => !open && setPayingLessonId(null)}
         />

@@ -23,6 +23,7 @@ export type Student = {
   mother_name: string;
   student_phone: string | null;
   mother_phone: string;
+  parent_email: string | null;
   address: string;
   entrance: string | null;
   entry_code: string | null;
@@ -114,6 +115,7 @@ export type Database = {
           mother_name: string;
           student_phone?: string | null;
           mother_phone: string;
+          parent_email?: string | null;
           address: string;
           entrance?: string | null;
           entry_code?: string | null;
@@ -140,6 +142,7 @@ export type Database = {
           mother_name?: string;
           student_phone?: string | null;
           mother_phone?: string;
+          parent_email?: string | null;
           address?: string;
           entrance?: string | null;
           entry_code?: string | null;

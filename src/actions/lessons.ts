@@ -336,25 +336,6 @@ export async function cancelLesson(
   revalidateLessonPaths(studentId);
 }
 
-export async function markLessonPaid(
-  id: string,
-  studentId: string,
-  paymentMethod: PaymentMethod
-) {
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("lessons")
-    .update({
-      is_paid: true,
-      payment_method: paymentMethod,
-      payment_date: new Date().toISOString(),
-    })
-    .eq("id", id);
-
-  if (error) throw new Error(error.message);
-  revalidateLessonPaths(studentId);
-}
-
 export async function markLessonsPaid(ids: string[], paymentMethod: PaymentMethod) {
   const supabase = await createClient();
   const { error } = await supabase

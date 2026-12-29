@@ -814,8 +814,7 @@ export function LessonCalendar({
 
       {payingLesson && (
         <MarkPaidDialog
-          lessonId={payingLesson.id}
-          studentId={payingLesson.student_id}
+          lessonIds={[payingLesson.id]}
           open={!!payingLesson}
           onOpenChange={(open) => !open && setPayingLesson(null)}
         />

@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { z } from "zod";
 import type { StudentFormInput } from "@/lib/validation/student";
 import type { ResolvedEntityLabel } from "@/lib/entity-label";
 import type { ResolvedSessionLabel } from "@/lib/session-label";
@@ -7,6 +8,7 @@ export type ImportFieldKey =
   | "student_name"
   | "mother_name"
   | "mother_phone"
+  | "parent_email"
   | "student_phone"
   | "address"
   | "grade"
@@ -25,6 +27,7 @@ export function getImportFields(
     { key: "student_name", label: `שם ${entityLabel.singularDefinite}`, required: true },
     { key: "mother_name", label: "שם ההורה" },
     { key: "mother_phone", label: "טלפון ההורה" },
+    { key: "parent_email", label: "מייל ההורה" },
     { key: "student_phone", label: `טלפון ${entityLabel.singularDefinite}` },
     { key: "address", label: "כתובת" },
     { key: "grade", label: "כיתה" },
@@ -41,6 +44,7 @@ const IMPORT_FIELD_KEYS: ImportFieldKey[] = [
   "student_name",
   "mother_name",
   "mother_phone",
+  "parent_email",
   "student_phone",
   "address",
   "grade",
@@ -56,6 +60,7 @@ const FIELD_ALIASES: Record<ImportFieldKey, string[]> = {
   student_name: ["שם תלמיד", "שם התלמיד", "שם התלמיד/ה", "student name", "name", "full name"],
   mother_name: ["שם אם", "שם ההורה", "שם הורה", "mother name", "parent name"],
   mother_phone: ["טלפון אם", "טלפון הורה", "טלפון ההורה", "mother phone", "parent phone"],
+  parent_email: ["מייל", "דוא\"ל", "אימייל", "email", "e-mail"],
   student_phone: ["טלפון תלמיד", "טלפון התלמיד", "טלפון התלמיד/ה", "student phone"],
   address: ["כתובת", "address"],
   grade: ["כיתה", "grade"],
@@ -156,6 +161,8 @@ export function buildRowInput(
     mother_name: get("mother_name"),
     student_phone: get("student_phone"),
     mother_phone: get("mother_phone"),
+    // An unreadable address is left out rather than losing the whole student.
+    parent_email: z.email().safeParse(get("parent_email")).data ?? "",
     address: get("address"),
     grade: get("grade"),
     academic_level: get("academic_level"),

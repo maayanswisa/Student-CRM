@@ -116,6 +116,7 @@ const emptyValues: StudentFormInput = {
   mother_name: "",
   student_phone: "",
   mother_phone: "",
+  parent_email: "",
   address: "",
   entrance: "",
   entry_code: "",
@@ -141,6 +142,7 @@ function studentToValues(student: Student): StudentFormInput {
     mother_name: student.mother_name,
     student_phone: student.student_phone ?? "",
     mother_phone: student.mother_phone,
+    parent_email: student.parent_email ?? "",
     address: student.address,
     entrance: student.entrance ?? "",
     entry_code: student.entry_code ?? "",
@@ -275,6 +277,12 @@ export function StudentFormDialog({
                 <Input id="mother_phone" {...register("mother_phone")} />
               </Field>
             </div>
+
+            <Field>
+              <FieldLabel htmlFor="parent_email">מייל ההורה (לקבלות)</FieldLabel>
+              <Input id="parent_email" inputMode="email" dir="ltr" {...register("parent_email")} />
+              {errors.parent_email && <FieldError>{errors.parent_email.message}</FieldError>}
+            </Field>
 
             <Field>
               <FieldLabel htmlFor="address">כתובת</FieldLabel>

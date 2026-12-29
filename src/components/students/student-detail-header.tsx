@@ -75,6 +75,9 @@ export function StudentDetailHeader({
             <div>
               <p className="text-sm font-medium">{student.mother_name} (הורה)</p>
               <p className="text-xs text-muted-foreground">{student.mother_phone}</p>
+              {student.parent_email && (
+                <p className="text-xs break-all text-muted-foreground">{student.parent_email}</p>
+              )}
             </div>
             <div className="flex gap-1">
               <Button

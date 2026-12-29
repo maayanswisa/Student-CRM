@@ -37,6 +37,12 @@ import {
   deleteLesson,
 } from "@/actions/lessons";
 import { MarkPaidDialog } from "./mark-paid-dialog";
+import {
+  PaidSelectionBar,
+  SelectAllPayable,
+  SelectPayable,
+  usePaidSelection,
+} from "./paid-selection";
 import { LessonFormDialog } from "./lesson-form";
 import { CancelLessonDialog } from "./cancel-lesson-dialog";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validation/student";
@@ -70,6 +76,7 @@ export function LessonHistoryTable({
   const sessionLabel = useSessionLabel();
   const requestPayment = usePaymentRequest();
   const undoCompleted = useUndoCompleted();
+  const selection = usePaidSelection(lessons);
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
   const [deletingLesson, setDeletingLesson] = useState<Lesson | null>(null);
@@ -133,6 +140,11 @@ export function LessonHistoryTable({
         <Table>
           <TableHeader>
             <TableRow>
+              {selection.hasPayable && (
+                <TableHead className="w-8 pe-0">
+                  <SelectAllPayable selection={selection} />
+                </TableHead>
+              )}
               <TableHead>תאריך</TableHead>
               <TableHead>מחיר</TableHead>
               <TableHead>סטטוס</TableHead>
@@ -143,6 +155,11 @@ export function LessonHistoryTable({
           <TableBody>
             {lessons.map((lesson) => (
               <TableRow key={lesson.id} className={cn(lessonStatusRowClass(lesson))}>
+                {selection.hasPayable && (
+                  <TableCell className="pe-0">
+                    <SelectPayable selection={selection} lesson={lesson} />
+                  </TableCell>
+                )}
                 <TableCell>
                   {new Date(lesson.date_time).toLocaleString("he-IL", {
                     dateStyle: "short",
@@ -221,6 +238,8 @@ export function LessonHistoryTable({
         </Table>
       </div>
 
+      <PaidSelectionBar selection={selection} />
+
       <AlertDialog open={!!deletingLesson} onOpenChange={(open) => !open && setDeletingLesson(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -241,8 +260,7 @@ export function LessonHistoryTable({
 
       {payingLessonId && (
         <MarkPaidDialog
-          lessonId={payingLessonId}
-          studentId={studentId}
+          lessonIds={[payingLessonId]}
           open={!!payingLessonId}
           onOpenChange={(open) => !open && setPayingLessonId(null)}
         />

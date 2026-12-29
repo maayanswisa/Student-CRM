@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { markLessonPaid } from "@/actions/lessons";
+import { markLessonsPaid } from "@/actions/lessons";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validation/student";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import type { PaymentMethod } from "@/types/database";
@@ -17,13 +17,11 @@ import type { PaymentMethod } from "@/types/database";
 const METHODS: PaymentMethod[] = ["bit", "paybox", "cash", "bank_transfer"];
 
 export function MarkPaidDialog({
-  lessonId,
-  studentId,
+  lessonIds,
   open,
   onOpenChange,
 }: {
-  lessonId: string;
-  studentId: string;
+  lessonIds: string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -33,8 +31,12 @@ export function MarkPaidDialog({
   async function choose(method: PaymentMethod) {
     setSubmitting(method);
     try {
-      await markLessonPaid(lessonId, studentId, method);
-      toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כשולם`);
+      await markLessonsPaid(lessonIds, method);
+      toast.success(
+        lessonIds.length === 1
+          ? `${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כשולם`
+          : `${lessonIds.length} ${sessionLabel.plural} סומנו כשולם`
+      );
       onOpenChange(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");

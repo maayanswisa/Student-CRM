@@ -6,6 +6,7 @@ export const studentSchema = z
     mother_name: z.string().trim().optional().or(z.literal("")),
     student_phone: z.string().trim().optional().or(z.literal("")),
     mother_phone: z.string().trim().optional().or(z.literal("")),
+    parent_email: z.string().trim().pipe(z.email("כתובת המייל לא תקינה")).optional().or(z.literal("")),
     address: z.string().trim().optional().or(z.literal("")),
     entrance: z.string().trim().optional().or(z.literal("")),
     entry_code: z.string().trim().optional().or(z.literal("")),
