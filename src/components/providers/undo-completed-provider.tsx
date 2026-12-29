@@ -13,10 +13,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { undoLessonCompleted } from "@/actions/lessons";
+import { useReceipts } from "@/components/providers/receipts-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import type { Lesson } from "@/types/database";
 
-type UndoLesson = Pick<Lesson, "id" | "student_id" | "is_paid">;
+type UndoLesson = Pick<Lesson, "id" | "student_id" | "is_paid" | "receipt_id">;
 
 const UndoCompletedContext = createContext<(lesson: UndoLesson) => void>(() => {});
 
@@ -28,6 +29,7 @@ export function useUndoCompleted() {
 
 export function UndoCompletedProvider({ children }: { children: React.ReactNode }) {
   const sessionLabel = useSessionLabel();
+  const { blocked } = useReceipts();
   const [confirming, setConfirming] = useState<UndoLesson | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -47,10 +49,11 @@ export function UndoCompletedProvider({ children }: { children: React.ReactNode 
 
   const request = useCallback(
     (lesson: UndoLesson) => {
+      if (blocked(lesson)) return;
       if (lesson.is_paid) setConfirming(lesson);
       else void undo(lesson);
     },
-    [undo]
+    [undo, blocked]
   );
 
   return (

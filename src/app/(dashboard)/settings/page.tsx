@@ -7,6 +7,7 @@ import { EntityLabelSettings } from "@/components/settings/entity-label-settings
 import { SessionLabelSettings } from "@/components/settings/session-label-settings";
 import { ThemeColorSettings } from "@/components/settings/theme-color-settings";
 import { GoogleCalendarSettings } from "@/components/settings/google-calendar-settings";
+import { SumitSettings } from "@/components/settings/sumit-settings";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 
 export default async function SettingsPage() {
@@ -31,6 +32,7 @@ export default async function SettingsPage() {
       <SessionLabelSettings current={sessionLabelKey} />
       <ThemeColorSettings current={themeColor} />
       <GoogleCalendarSettings connected={googleStatus.connected} email={googleStatus.email} />
+      <SumitSettings connected={data.user?.user_metadata?.sumit_connected === true} />
       <ChangePasswordForm />
     </div>
   );

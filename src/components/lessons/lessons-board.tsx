@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { AllLessonsTable, type LessonRow } from "./all-lessons-table";
+import type { Receipt } from "@/types/database";
 import { useEntityLabel } from "@/components/providers/entity-label-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 
@@ -16,10 +17,12 @@ export function LessonsBoard({
   upcoming,
   history,
   students,
+  receipts,
 }: {
   upcoming: LessonRow[];
   history: LessonRow[];
   students: { id: string; student_name: string }[];
+  receipts: Receipt[];
 }) {
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
@@ -46,8 +49,12 @@ export function LessonsBoard({
         </SelectContent>
       </Select>
 
-      <AllLessonsTable title={`${sessionLabel.plural} מתוכננים`} lessons={filteredUpcoming} />
-      <AllLessonsTable title="היסטוריה" lessons={filteredHistory} />
+      <AllLessonsTable
+        title={`${sessionLabel.plural} מתוכננים`}
+        lessons={filteredUpcoming}
+        receipts={receipts}
+      />
+      <AllLessonsTable title="היסטוריה" lessons={filteredHistory} receipts={receipts} />
 
       {filteredUpcoming.length === 0 && filteredHistory.length === 0 && (
         <p className="text-sm text-muted-foreground">

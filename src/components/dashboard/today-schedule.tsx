@@ -22,6 +22,7 @@ import { lessonStatusRowClass, lessonStatusLabel } from "@/lib/lesson-style";
 import { cn } from "@/lib/utils";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import { usePaymentRequest } from "@/components/providers/payment-request-provider";
+import { useReceipts } from "@/components/providers/receipts-provider";
 import { useUndoCompleted } from "@/components/providers/undo-completed-provider";
 import type { Lesson, Student } from "@/types/database";
 
@@ -36,6 +37,7 @@ function waLink(phone: string) {
 export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
   const sessionLabel = useSessionLabel();
   const requestPayment = usePaymentRequest();
+  const { blocked } = useReceipts();
   const undoCompleted = useUndoCompleted();
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<TodayLessonRow | null>(null);
@@ -173,7 +175,7 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
                       <Pencil className="size-4" />
                       עריכה / הוספת פתק
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setCancellingLesson(lesson)}>
+                    <DropdownMenuItem onClick={() => !blocked(lesson) && setCancellingLesson(lesson)}>
                       <XCircle className="size-4" />
                       ביטול...
                     </DropdownMenuItem>
@@ -214,7 +216,7 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
                         סימון כהושלם
                       </DropdownMenuItem>
                     )}
-                    <DropdownMenuItem onClick={() => setCancellingLesson(lesson)}>
+                    <DropdownMenuItem onClick={() => !blocked(lesson) && setCancellingLesson(lesson)}>
                       <XCircle className="size-4" />
                       ביטול...
                     </DropdownMenuItem>

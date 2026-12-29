@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ReceiptText } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -11,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { markLessonsPaid } from "@/actions/lessons";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validation/student";
+import { useReceipts } from "@/components/providers/receipts-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import type { PaymentMethod } from "@/types/database";
 
@@ -26,22 +28,26 @@ export function MarkPaidDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const sessionLabel = useSessionLabel();
-  const [submitting, setSubmitting] = useState<PaymentMethod | null>(null);
+  const receipts = useReceipts();
+  const [method, setMethod] = useState<PaymentMethod | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  async function choose(method: PaymentMethod) {
-    setSubmitting(method);
+  async function save(paidBy: PaymentMethod, withReceipt: boolean) {
+    setSaving(true);
     try {
-      await markLessonsPaid(lessonIds, method);
+      await markLessonsPaid(lessonIds, paidBy);
       toast.success(
         lessonIds.length === 1
           ? `${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כשולם`
           : `${lessonIds.length} ${sessionLabel.plural} סומנו כשולם`
       );
       onOpenChange(false);
+      // Not awaited: the payment is saved, and the receipt reports by itself.
+      if (withReceipt) void receipts.issue(lessonIds);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
-      setSubmitting(null);
+      setSaving(false);
     }
   }
 
@@ -52,17 +58,37 @@ export function MarkPaidDialog({
           <DialogTitle>איך שולם?</DialogTitle>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-2">
-          {METHODS.map((method) => (
+          {METHODS.map((m) => (
             <Button
-              key={method}
-              variant="outline"
-              disabled={submitting !== null}
-              onClick={() => choose(method)}
+              key={m}
+              variant={method === m ? "default" : "outline"}
+              aria-pressed={receipts.connected ? method === m : undefined}
+              disabled={saving}
+              onClick={() => {
+                setMethod(m);
+                // Without receipts there is nothing more to choose.
+                if (!receipts.connected) void save(m, false);
+              }}
             >
-              {submitting === method ? "..." : PAYMENT_METHOD_LABELS[method]}
+              {PAYMENT_METHOD_LABELS[m]}
             </Button>
           ))}
         </div>
+        {receipts.connected && (
+          <div className="flex flex-col gap-2 border-t pt-3">
+            <Button disabled={saving || !method} onClick={() => method && save(method, true)}>
+              <ReceiptText className="size-4" />
+              שולם + הוצאת קבלה
+            </Button>
+            <Button
+              variant="outline"
+              disabled={saving || !method}
+              onClick={() => method && save(method, false)}
+            >
+              שולם, בלי קבלה עכשיו
+            </Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

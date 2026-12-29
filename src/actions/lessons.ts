@@ -129,6 +129,12 @@ export async function getLessonsExportRows() {
   }));
 }
 
+// A lesson with a receipt can't be unpaid, cancelled or deleted. The screens
+// explain that before calling; this stops a screen that is out of date.
+function assertChanged(rows: { id: string }[] | null) {
+  if (!rows?.length) throw new Error("לא ניתן לשנות: יצאה קבלה, או שהרישום השתנה");
+}
+
 function revalidateLessonPaths(studentId?: string) {
   revalidatePath("/");
   revalidatePath("/lessons");
@@ -297,6 +303,7 @@ export async function undoLessonCompleted(
     .eq("id", id)
     .eq("status", "completed")
     .eq("is_paid", wasPaid)
+    .is("receipt_id", null)
     .select("id");
 
   if (error) throw new Error(error.message);
@@ -320,16 +327,19 @@ export async function cancelLesson(
     .eq("id", id)
     .maybeSingle();
 
-  const { error } = await supabase
+  const { data: cancelled, error } = await supabase
     .from("lessons")
     .update({
       status: timing === "in_time" ? "cancelled_in_time" : "cancelled_late",
       cancel_reason: reason,
       google_event_id: null,
     })
-    .eq("id", id);
+    .eq("id", id)
+    .is("receipt_id", null)
+    .select("id");
 
   if (error) throw new Error(error.message);
+  assertChanged(cancelled);
 
   const eventId = existing?.google_event_id;
   if (eventId) after(() => deleteGoogleEvent(existing.teacher_id, eventId));
@@ -355,12 +365,15 @@ export async function markLessonsPaid(ids: string[], paymentMethod: PaymentMetho
 
 export async function markLessonUnpaid(id: string, studentId: string) {
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("lessons")
     .update({ is_paid: false, payment_method: null, payment_date: null })
-    .eq("id", id);
+    .eq("id", id)
+    .is("receipt_id", null)
+    .select("id");
 
   if (error) throw new Error(error.message);
+  assertChanged(data);
   revalidateLessonPaths(studentId);
 }
 
@@ -373,9 +386,15 @@ export async function deleteLesson(id: string, studentId: string) {
     .eq("id", id)
     .maybeSingle();
 
-  const { error } = await supabase.from("lessons").delete().eq("id", id);
+  const { data: deleted, error } = await supabase
+    .from("lessons")
+    .delete()
+    .eq("id", id)
+    .is("receipt_id", null)
+    .select("id");
 
   if (error) throw new Error(error.message);
+  assertChanged(deleted);
 
   const eventId = existing?.google_event_id;
   if (eventId) after(() => deleteGoogleEvent(existing.teacher_id, eventId));

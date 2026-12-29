@@ -75,6 +75,7 @@ import { addressDetails } from "@/lib/address";
 import { useEntityLabel } from "@/components/providers/entity-label-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import { usePaymentRequest } from "@/components/providers/payment-request-provider";
+import { useReceipts } from "@/components/providers/receipts-provider";
 import { useUndoCompleted } from "@/components/providers/undo-completed-provider";
 import type { CancelReason, LessonWithStudent, Student } from "@/types/database";
 
@@ -125,6 +126,7 @@ export function LessonCalendar({
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
   const requestPayment = usePaymentRequest();
+  const { blocked } = useReceipts();
   const undoCompleted = useUndoCompleted();
   const [view, setView] = useState<"day" | "week" | "month">("month");
   const [anchor, setAnchor] = useState(new Date());
@@ -524,7 +526,7 @@ export function LessonCalendar({
                   סימון כהושלם
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => setCancellingLesson(lesson)}>
+              <DropdownMenuItem onClick={() => !blocked(lesson) && setCancellingLesson(lesson)}>
                 <XCircle className="size-4 text-red-600" />
                 ביטול...
               </DropdownMenuItem>
@@ -544,7 +546,7 @@ export function LessonCalendar({
                 <Pencil className="size-4" />
                 עריכת פרטים
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onClick={() => setDeletingLesson(lesson)}>
+              <DropdownMenuItem variant="destructive" onClick={() => !blocked(lesson) && setDeletingLesson(lesson)}>
                 <Trash2 className="size-4" />
                 מחיקת {sessionLabel.singular}
               </DropdownMenuItem>

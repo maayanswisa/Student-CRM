@@ -60,6 +60,14 @@ export type Lesson = {
   lesson_summary: string | null;
   google_event_id: string | null;
   cancel_reason: CancelReason | null;
+  receipt_id: string | null;
+};
+
+export type Receipt = {
+  id: string;
+  status: "pending" | "issued" | "cancelled";
+  document_number: number | null;
+  document_url: string | null;
 };
 
 export type GoogleCalendarConnection = {
@@ -180,6 +188,7 @@ export type Database = {
           lesson_summary?: string | null;
           google_event_id?: string | null;
           cancel_reason?: CancelReason | null;
+          receipt_id?: string | null;
         };
         Update: {
           teacher_id?: string;
@@ -194,6 +203,7 @@ export type Database = {
           lesson_summary?: string | null;
           google_event_id?: string | null;
           cancel_reason?: CancelReason | null;
+          receipt_id?: string | null;
         };
         Relationships: [];
       };
@@ -212,6 +222,29 @@ export type Database = {
           token_expires_at?: string;
           google_email?: string | null;
         };
+        Relationships: [];
+      };
+      receipts: {
+        Row: Receipt & {
+          created_at: string;
+          teacher_id: string;
+          amount: number | null;
+          document_id: number | null;
+        };
+        Insert: { teacher_id?: string };
+        Update: {
+          status?: Receipt["status"];
+          amount?: number | null;
+          document_id?: number | null;
+          document_number?: number | null;
+          document_url?: string | null;
+        };
+        Relationships: [];
+      };
+      sumit_connections: {
+        Row: { teacher_id: string; company_id: number; api_key: string; created_at: string };
+        Insert: { teacher_id: string; company_id: number; api_key: string };
+        Update: { company_id?: number; api_key?: string };
         Relationships: [];
       };
       exam_scores: {

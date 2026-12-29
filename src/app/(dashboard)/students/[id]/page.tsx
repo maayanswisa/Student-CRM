@@ -14,7 +14,7 @@ export default async function StudentDetailPage({
   const { id } = await params;
   const supabase = await createClient();
 
-  const [{ data: student }, { data: lessons }, { data: examScores }, sessionLabel] =
+  const [{ data: student }, { data: lessons }, { data: examScores }, { data: receipts }, sessionLabel] =
     await Promise.all([
       supabase.from("students").select("*").eq("id", id).single(),
       supabase
@@ -27,6 +27,10 @@ export default async function StudentDetailPage({
         .select("*")
         .eq("student_id", id)
         .order("exam_date", { ascending: false }),
+      supabase
+        .from("receipts")
+        .select("id, status, document_number, document_url")
+        .order("created_at", { ascending: false }),
       getSessionLabelServer(),
     ]);
 
@@ -45,6 +49,7 @@ export default async function StudentDetailPage({
         studentName={student.student_name}
         phone={student.mother_phone || student.student_phone || ""}
         hourlyRate={student.hourly_rate}
+        receipts={receipts ?? []}
       />
     </div>
   );

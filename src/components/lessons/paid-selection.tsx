@@ -1,27 +1,34 @@
 "use client";
 
 import { useState } from "react";
-import { Wallet, X } from "lucide-react";
+import { ReceiptText, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useReceipts } from "@/components/providers/receipts-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import { MarkPaidDialog } from "./mark-paid-dialog";
 import type { Lesson } from "@/types/database";
 
-type SelectableLesson = Pick<Lesson, "id" | "status" | "is_paid" | "price">;
+type SelectableLesson = Pick<Lesson, "id" | "status" | "is_paid" | "price" | "receipt_id">;
 
 function isPayable(lesson: SelectableLesson) {
   return lesson.status === "completed" && !lesson.is_paid;
 }
 
-// Picks several unpaid lessons to mark as paid together. Only lessons that are
-// on screen and still unpaid count, so filtering or paying drops them.
+// Picks several lessons to mark as paid together, or to put on one receipt.
+// Only lessons that are on screen and still open count, so filtering, paying or
+// issuing drops them.
 export function usePaidSelection(lessons: SelectableLesson[]) {
   const [ids, setIds] = useState<string[]>([]);
+  const { connected } = useReceipts();
   const payable = lessons.filter(isPayable);
-  const selected = payable.filter((l) => ids.includes(l.id));
+  const isSelectable = (l: SelectableLesson) =>
+    l.status === "completed" && (!l.is_paid || (connected && !l.receipt_id));
+  const selected = lessons.filter((l) => isSelectable(l) && ids.includes(l.id));
   return {
+    isSelectable,
+    hasSelectable: lessons.some(isSelectable),
     hasPayable: payable.length > 0,
-    allSelected: payable.length > 0 && selected.length === payable.length,
+    allSelected: payable.every((l) => ids.includes(l.id)),
     selected,
     isSelected: (id: string) => ids.includes(id),
     toggle: (id: string) =>
@@ -34,6 +41,7 @@ export function usePaidSelection(lessons: SelectableLesson[]) {
 type PaidSelection = ReturnType<typeof usePaidSelection>;
 
 export function SelectAllPayable({ selection }: { selection: PaidSelection }) {
+  if (!selection.hasPayable) return null;
   return (
     <input
       type="checkbox"
@@ -52,11 +60,11 @@ export function SelectPayable({
   selection: PaidSelection;
   lesson: SelectableLesson;
 }) {
-  if (!isPayable(lesson)) return null;
+  if (!selection.isSelectable(lesson)) return null;
   return (
     <input
       type="checkbox"
-      aria-label="בחירה לסימון כשולם"
+      aria-label={lesson.is_paid ? "בחירה להוצאת קבלה" : "בחירה לסימון כשולם"}
       className="block size-5 accent-primary"
       checked={selection.isSelected(lesson.id)}
       onChange={() => selection.toggle(lesson.id)}
@@ -66,9 +74,11 @@ export function SelectPayable({
 
 export function PaidSelectionBar({ selection }: { selection: PaidSelection }) {
   const sessionLabel = useSessionLabel();
+  const { askToIssue } = useReceipts();
   const [paying, setPaying] = useState(false);
   const { selected } = selection;
   if (selected.length === 0) return null;
+  const unpaid = selected.filter(isPayable).length;
   const total = selected.reduce((sum, l) => sum + Number(l.price), 0);
 
   return (
@@ -81,10 +91,21 @@ export function PaidSelectionBar({ selection }: { selection: PaidSelection }) {
             : `${selected.length} ${sessionLabel.plural}`}{" "}
           · <span className="whitespace-nowrap">{total} ₪</span>
         </span>
-        <Button size="sm" onClick={() => setPaying(true)}>
-          <Wallet className="size-4" />
-          סימון כשולם
-        </Button>
+        {unpaid === selected.length ? (
+          <Button size="sm" onClick={() => setPaying(true)}>
+            <Wallet className="size-4" />
+            סימון כשולם
+          </Button>
+        ) : unpaid === 0 ? (
+          <Button size="sm" onClick={() => askToIssue(selected)}>
+            <ReceiptText className="size-4" />
+            הוצאת קבלה
+          </Button>
+        ) : (
+          <span className="text-xs text-muted-foreground">
+            בוחרים או רק מה ששולם, או רק מה שלא
+          </span>
+        )}
         <Button variant="ghost" size="icon" aria-label="ניקוי הבחירה" onClick={selection.clear}>
           <X className="size-4" />
         </Button>

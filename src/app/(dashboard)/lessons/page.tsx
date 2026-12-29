@@ -9,9 +9,13 @@ import type { Lesson, Student } from "@/types/database";
 export default async function LessonsPage() {
   const supabase = await createClient();
 
-  const [{ data: students }, { data: lessons }, sessionLabel] = await Promise.all([
+  const [{ data: students }, { data: lessons }, { data: receipts }, sessionLabel] = await Promise.all([
     supabase.from("students").select("*").order("student_name"),
     supabase.from("lessons").select("*"),
+    supabase
+      .from("receipts")
+      .select("id, status, document_number, document_url")
+      .order("created_at", { ascending: false }),
     getSessionLabelServer(),
   ]);
 
@@ -55,6 +59,7 @@ export default async function LessonsPage() {
         upcoming={upcoming}
         history={history}
         students={allStudents.map((s) => ({ id: s.id, student_name: s.student_name }))}
+        receipts={receipts ?? []}
       />
     </div>
   );

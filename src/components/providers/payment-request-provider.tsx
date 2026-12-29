@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useState } from "react";
-import { Banknote, Check, Copy, ExternalLink } from "lucide-react";
+import { Banknote, Check, Copy, ExternalLink, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { markLessonsPaid } from "@/actions/lessons";
+import { useReceipts } from "@/components/providers/receipts-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import { rememberRequest } from "@/lib/payment-request-log";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -38,6 +39,7 @@ export function PaymentRequestProvider({ children }: { children: React.ReactNode
   const [request, setRequest] = useState<PaymentRequest | null>(null);
   const [app, setApp] = useState<PaymentApp | null>(null);
   const [saving, setSaving] = useState(false);
+  const receipts = useReceipts();
 
   function chooseApp(next: PaymentApp) {
     setApp(next);
@@ -65,13 +67,14 @@ export function PaymentRequestProvider({ children }: { children: React.ReactNode
     </PaymentRequestContext.Provider>
   );
 
-  async function markPaid(method: PaymentMethod) {
+  async function markPaid(method: PaymentMethod, withReceipt = false) {
     if (!request) return;
     setSaving(true);
     try {
       await markLessonsPaid(request.lessonIds, method);
       toast.success(`סומן כשולם ב${PAYMENT_METHOD_LABELS[method]}`);
       setRequest(null);
+      if (withReceipt) void receipts.issue(request.lessonIds);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
@@ -92,10 +95,11 @@ function PaymentRequestDialog({
   app: PaymentApp | null;
   saving: boolean;
   onChooseApp: (app: PaymentApp) => void;
-  onPaid: (method: PaymentMethod) => void;
+  onPaid: (method: PaymentMethod, withReceipt?: boolean) => void;
   onClose: () => void;
 }) {
   const sessionLabel = useSessionLabel();
+  const { connected } = useReceipts();
   const phone = toLocalPhone(request.phone);
   const amount = String(request.amount);
 
@@ -150,6 +154,17 @@ function PaymentRequestDialog({
               <Check className="size-4" />
               התשלום התקבל
             </Button>
+            {connected && (
+              <Button
+                variant="outline"
+                className="h-11"
+                disabled={saving}
+                onClick={() => onPaid(app, true)}
+              >
+                <ReceiptText className="size-4" />
+                התקבל + הוצאת קבלה
+              </Button>
+            )}
             <Button variant="ghost" disabled={saving} onClick={onClose}>
               סגירה, עוד לא שולם
             </Button>
@@ -170,6 +185,17 @@ function PaymentRequestDialog({
               <Banknote className="size-4" />
               התקבל במזומן
             </Button>
+            {connected && (
+              <Button
+                variant="outline"
+                className="h-11"
+                disabled={saving}
+                onClick={() => onPaid("cash", true)}
+              >
+                <ReceiptText className="size-4" />
+                התקבל במזומן + הוצאת קבלה
+              </Button>
+            )}
             <Button variant="ghost" disabled={saving} onClick={onClose}>
               לא עכשיו
             </Button>

@@ -153,7 +153,14 @@ export function LessonFormDialog({
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="price">מחיר (ש&quot;ח)</FieldLabel>
-                  <Input id="price" type="number" step="0.5" {...register("price")} />
+                  <Input
+                    id="price"
+                    type="number"
+                    step="0.5"
+                    // The receipt already states the price.
+                    readOnly={!!lesson?.receipt_id}
+                    {...register("price")}
+                  />
                 </Field>
               </div>
               <Field>

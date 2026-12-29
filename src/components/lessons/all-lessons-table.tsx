@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/popover";
 import { markLessonCompleted, cancelLesson, deleteLesson } from "@/actions/lessons";
 import { MarkPaidDialog } from "./mark-paid-dialog";
+import { ReceiptBadge, ReceiptMenuItems } from "./lesson-receipt";
 import { PaidSelectionBar, SelectPayable, usePaidSelection } from "./paid-selection";
 import { LessonFormDialog } from "./lesson-form";
 import { CancelLessonDialog } from "./cancel-lesson-dialog";
@@ -58,8 +59,9 @@ import { cn } from "@/lib/utils";
 import { useEntityLabel } from "@/components/providers/entity-label-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import { usePaymentRequest } from "@/components/providers/payment-request-provider";
+import { useReceipts } from "@/components/providers/receipts-provider";
 import { useUndoCompleted } from "@/components/providers/undo-completed-provider";
-import type { Lesson, LessonStatus, Student } from "@/types/database";
+import type { Lesson, LessonStatus, Receipt, Student } from "@/types/database";
 
 export interface LessonRow extends Lesson {
   student: Pick<Student, "id" | "student_name" | "mother_phone" | "student_phone">;
@@ -72,10 +74,20 @@ const STATUS_VARIANT: Record<LessonStatus, "default" | "secondary" | "outline" |
   cancelled_late: "destructive",
 };
 
-export function AllLessonsTable({ title, lessons }: { title: string; lessons: LessonRow[] }) {
+export function AllLessonsTable({
+  title,
+  lessons,
+  receipts,
+}: {
+  title: string;
+  lessons: LessonRow[];
+  receipts: Receipt[];
+}) {
+  const receiptById = new Map(receipts.map((r) => [r.id, r]));
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
   const requestPayment = usePaymentRequest();
+  const { blocked } = useReceipts();
   const undoCompleted = useUndoCompleted();
   const selection = usePaidSelection(lessons);
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
@@ -125,7 +137,7 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
         <Table>
           <TableHeader>
             <TableRow>
-              {selection.hasPayable && <TableHead className="w-8" />}
+              {selection.hasSelectable && <TableHead className="w-8" />}
               <TableHead>{entityLabel.singular}</TableHead>
               <TableHead>תאריך</TableHead>
               <TableHead>מחיר</TableHead>
@@ -137,7 +149,7 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
           <TableBody>
             {lessons.map((lesson) => (
               <TableRow key={lesson.id} className={cn(lessonStatusRowClass(lesson))}>
-                {selection.hasPayable && (
+                {selection.hasSelectable && (
                   <TableCell className="pe-0">
                     <SelectPayable selection={selection} lesson={lesson} />
                   </TableCell>
@@ -162,7 +174,8 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
                   )}
                 </TableCell>
                 <TableCell>
-                  <Badge variant={STATUS_VARIANT[lesson.status]}>{lessonStatusLabel(lesson)}</Badge>
+                  <Badge variant={STATUS_VARIANT[lesson.status]}>{lessonStatusLabel(lesson)}</Badge>{" "}
+                  <ReceiptBadge receipt={receiptById.get(lesson.receipt_id ?? "")} />
                 </TableCell>
                 <TableCell>
                   {lesson.lesson_summary && (
@@ -202,6 +215,7 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
                         <Pencil className="size-4" />
                         עריכה / הוספת פתק
                       </DropdownMenuItem>
+                      <ReceiptMenuItems lesson={lesson} receipt={receiptById.get(lesson.receipt_id ?? "")} />
                       {lesson.status === "completed" && !lesson.is_paid && (
                         <DropdownMenuItem onClick={() => askForPayment(lesson)}>
                           <Send className="size-4" />
@@ -226,13 +240,13 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
                           סימון כשולם
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem onClick={() => setCancellingLesson(lesson)}>
+                      <DropdownMenuItem onClick={() => !blocked(lesson) && setCancellingLesson(lesson)}>
                         <XCircle className="size-4" />
                         ביטול...
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         variant="destructive"
-                        onClick={() => setDeletingLesson(lesson)}
+                        onClick={() => !blocked(lesson) && setDeletingLesson(lesson)}
                       >
                         <Trash2 className="size-4" />
                         מחיקת {sessionLabel.singular}

@@ -37,6 +37,7 @@ import {
   deleteLesson,
 } from "@/actions/lessons";
 import { MarkPaidDialog } from "./mark-paid-dialog";
+import { ReceiptBadge, ReceiptMenuItems } from "./lesson-receipt";
 import {
   PaidSelectionBar,
   SelectAllPayable,
@@ -50,8 +51,9 @@ import { lessonStatusRowClass, lessonStatusLabel } from "@/lib/lesson-style";
 import { cn } from "@/lib/utils";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import { usePaymentRequest } from "@/components/providers/payment-request-provider";
+import { useReceipts } from "@/components/providers/receipts-provider";
 import { useUndoCompleted } from "@/components/providers/undo-completed-provider";
-import type { Lesson, LessonStatus } from "@/types/database";
+import type { Lesson, LessonStatus, Receipt } from "@/types/database";
 
 const STATUS_VARIANT: Record<LessonStatus, "default" | "secondary" | "outline" | "destructive"> = {
   scheduled: "secondary",
@@ -66,15 +68,19 @@ export function LessonHistoryTable({
   studentName,
   phone,
   hourlyRate,
+  receipts,
 }: {
   lessons: Lesson[];
+  receipts: Receipt[];
   studentId: string;
   studentName: string;
   phone: string;
   hourlyRate: number;
 }) {
+  const receiptById = new Map(receipts.map((r) => [r.id, r]));
   const sessionLabel = useSessionLabel();
   const requestPayment = usePaymentRequest();
+  const { blocked } = useReceipts();
   const undoCompleted = useUndoCompleted();
   const selection = usePaidSelection(lessons);
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
@@ -84,6 +90,7 @@ export function LessonHistoryTable({
 
   async function togglePaid(lesson: Lesson) {
     if (lesson.is_paid) {
+      if (blocked(lesson)) return;
       try {
         await markLessonUnpaid(lesson.id, studentId);
       } catch (err) {
@@ -140,7 +147,7 @@ export function LessonHistoryTable({
         <Table>
           <TableHeader>
             <TableRow>
-              {selection.hasPayable && (
+              {selection.hasSelectable && (
                 <TableHead className="w-8 pe-0">
                   <SelectAllPayable selection={selection} />
                 </TableHead>
@@ -155,7 +162,7 @@ export function LessonHistoryTable({
           <TableBody>
             {lessons.map((lesson) => (
               <TableRow key={lesson.id} className={cn(lessonStatusRowClass(lesson))}>
-                {selection.hasPayable && (
+                {selection.hasSelectable && (
                   <TableCell className="pe-0">
                     <SelectPayable selection={selection} lesson={lesson} />
                   </TableCell>
@@ -170,7 +177,8 @@ export function LessonHistoryTable({
                 <TableCell>
                   <Badge variant={STATUS_VARIANT[lesson.status]}>
                     {lessonStatusLabel(lesson)}
-                  </Badge>
+                  </Badge>{" "}
+                  <ReceiptBadge receipt={receiptById.get(lesson.receipt_id ?? "")} />
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
@@ -200,6 +208,7 @@ export function LessonHistoryTable({
                         <Pencil className="size-4" />
                         עריכה / הוספת פתק
                       </DropdownMenuItem>
+                      <ReceiptMenuItems lesson={lesson} receipt={receiptById.get(lesson.receipt_id ?? "")} />
                       {lesson.status === "completed" && !lesson.is_paid && (
                         <DropdownMenuItem onClick={() => askForPayment(lesson)}>
                           <Send className="size-4" />
@@ -218,13 +227,13 @@ export function LessonHistoryTable({
                           סימון כהושלם
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem onClick={() => setCancellingLesson(lesson)}>
+                      <DropdownMenuItem onClick={() => !blocked(lesson) && setCancellingLesson(lesson)}>
                         <XCircle className="size-4" />
                         ביטול...
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         variant="destructive"
-                        onClick={() => setDeletingLesson(lesson)}
+                        onClick={() => !blocked(lesson) && setDeletingLesson(lesson)}
                       >
                         <Trash2 className="size-4" />
                         מחיקת {sessionLabel.singular}
