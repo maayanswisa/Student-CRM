@@ -1,17 +1,23 @@
+import { isCancelled } from "@/lib/billing";
 import { LESSON_STATUS_LABELS, CANCEL_REASON_LABELS } from "@/lib/validation/lesson";
 import type { Lesson, LessonStatus } from "@/types/database";
 
 export function lessonStatusLabel(
-  lesson: Pick<Lesson, "status" | "is_paid" | "cancel_reason">
+  lesson: Pick<Lesson, "status" | "is_paid" | "cancel_reason" | "cancel_fee">
 ): string {
   if (lesson.status === "completed") {
     return lesson.is_paid ? "הושלם" : "לא שולם";
   }
   const label = LESSON_STATUS_LABELS[lesson.status] ?? lesson.status;
-  if ((lesson.status === "cancelled_in_time" || lesson.status === "cancelled_late") && lesson.cancel_reason) {
-    return `${label} · ${CANCEL_REASON_LABELS[lesson.cancel_reason]}`;
-  }
-  return label;
+  if (!isCancelled(lesson)) return label;
+  const fee = Number(lesson.cancel_fee ?? 0);
+  return [
+    label,
+    lesson.cancel_reason && CANCEL_REASON_LABELS[lesson.cancel_reason],
+    fee > 0 ? `חיוב ${fee} ₪, ${lesson.is_paid ? "שולם" : "לא שולם"}` : "ללא חיוב",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function lessonStatusRowClass(

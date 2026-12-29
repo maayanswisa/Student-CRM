@@ -1,5 +1,6 @@
 "use client";
 
+import { isBillable, isUnpaid } from "@/lib/billing";
 import { useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import {
@@ -23,11 +24,11 @@ type StatusFilter = "all" | "unpaid" | "paid" | "no_receipt" | "receipt" | "sche
 
 const STATUS_FILTERS: Record<StatusFilter, { label: string; test: (l: LessonRow) => boolean }> = {
   all: { label: "כל הסטטוסים", test: () => true },
-  unpaid: { label: "לא שולם", test: (l) => l.status === "completed" && !l.is_paid },
+  unpaid: { label: "לא שולם", test: (l) => isUnpaid(l) },
   paid: { label: "שולם", test: (l) => l.is_paid },
   no_receipt: {
     label: "שולם, בלי קבלה",
-    test: (l) => l.status === "completed" && l.is_paid && !l.receipt_id,
+    test: (l) => isBillable(l) && l.is_paid && !l.receipt_id,
   },
   receipt: { label: "יצאה קבלה", test: (l) => !!l.receipt_id },
   scheduled: { label: "מתוכנן", test: (l) => l.status === "scheduled" },

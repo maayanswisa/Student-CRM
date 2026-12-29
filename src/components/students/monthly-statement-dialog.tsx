@@ -1,5 +1,6 @@
 "use client";
 
+import { billedAmount, isBillable, isCancelled } from "@/lib/billing";
 import { useMemo, useState } from "react";
 import { MessageCircle } from "lucide-react";
 import {
@@ -43,14 +44,15 @@ export function MonthlyStatementDialog({
     const [year, monthNum] = month.split("-").map(Number);
     return lessons
       .filter((lesson) => {
-        if (lesson.status !== "completed") return false;
+        if (!isBillable(lesson)) return false;
         const dt = new Date(lesson.date_time);
         return dt.getFullYear() === year && dt.getMonth() === monthNum - 1;
       })
       .sort((a, b) => a.date_time.localeCompare(b.date_time))
       .map((lesson) => ({
         dateTime: lesson.date_time,
-        price: Number(lesson.price),
+        price: billedAmount(lesson),
+        cancelled: isCancelled(lesson),
         isPaid: lesson.is_paid,
       }));
   }, [lessons, month]);
@@ -89,7 +91,7 @@ export function MonthlyStatementDialog({
         </Field>
         <div className="rounded-lg border p-3 text-sm">
           <p className="mb-1 font-medium">
-            {monthLessons.length} {sessionLabel.plural} שהושלמו ב{monthLabel}
+            {monthLessons.length} {sessionLabel.plural} לחיוב ב{monthLabel}
           </p>
           <p className="text-muted-foreground">סה&quot;כ יתרה לתשלום: {totalOwed.toFixed(2)} ש&quot;ח</p>
         </div>

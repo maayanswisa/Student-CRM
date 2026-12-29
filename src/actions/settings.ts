@@ -36,6 +36,17 @@ export async function updateThemeColor(key: ThemeColorKey) {
   revalidatePath("/", "layout");
 }
 
+// Returns the error, if any.
+export async function updateIncomeCeiling(ceiling: number): Promise<string | null> {
+  if (!Number.isFinite(ceiling) || ceiling < 1 || ceiling > 100_000_000) return "יש להזין סכום תקין";
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ data: { income_ceiling: ceiling } });
+  if (error) return "השמירה נכשלה, יש לנסות שוב";
+  revalidatePath("/reports");
+  return null;
+}
+
 export interface ChangePasswordState {
   error?: string;
   success?: boolean;

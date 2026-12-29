@@ -1,5 +1,6 @@
 "use client";
 
+import { billedAmount, isBillable } from "@/lib/billing";
 import { CircleCheck, CircleX, ExternalLink, ReceiptText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -25,11 +26,11 @@ export function ReceiptMenuItems({
 }) {
   const { connected, askToIssue, askToDetach, confirmIssued } = useReceipts();
   if (!receipt) {
-    if (!connected || lesson.receipt_id || !lesson.is_paid || lesson.status !== "completed") {
+    if (!connected || lesson.receipt_id || !lesson.is_paid || !isBillable(lesson)) {
       return null;
     }
     return (
-      <DropdownMenuItem onClick={() => askToIssue([lesson])}>
+      <DropdownMenuItem onClick={() => askToIssue([{ id: lesson.id, price: billedAmount(lesson) }])}>
         <ReceiptText className="size-4" />
         הוצאת קבלה
       </DropdownMenuItem>

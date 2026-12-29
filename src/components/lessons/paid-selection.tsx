@@ -1,5 +1,6 @@
 "use client";
 
+import { billedAmount, isBillable, isUnpaid } from "@/lib/billing";
 import { useState } from "react";
 import { ReceiptText, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,7 @@ import { MarkPaidDialog } from "./mark-paid-dialog";
 import { getPayerKey } from "@/lib/payment-apps";
 import type { Lesson, Student } from "@/types/database";
 
-type SelectableLesson = Pick<Lesson, "id" | "status" | "is_paid" | "price" | "receipt_id"> & {
+type SelectableLesson = Pick<Lesson, "id" | "status" | "is_paid" | "price" | "cancel_fee" | "receipt_id"> & {
   // Given where lessons of several students are listed together.
   student?: Pick<
     Student,
@@ -17,14 +18,11 @@ type SelectableLesson = Pick<Lesson, "id" | "status" | "is_paid" | "price" | "re
   >;
 };
 
-function isPayable(lesson: SelectableLesson) {
-  return lesson.status === "completed" && !lesson.is_paid;
-}
-
-function toReceiptLesson({ id, price, student }: SelectableLesson): ReceiptLesson {
+function toReceiptLesson(lesson: SelectableLesson): ReceiptLesson {
+  const { id, student } = lesson;
   return {
     id,
-    price,
+    price: billedAmount(lesson),
     payer: student && {
       key: getPayerKey(student),
       parentName: student.mother_name,
@@ -41,12 +39,12 @@ export function usePaidSelection(lessons: SelectableLesson[]) {
   const [ids, setIds] = useState<string[]>([]);
   const { connected } = useReceipts();
   const isSelectable = (l: SelectableLesson) =>
-    l.status === "completed" && (!l.is_paid || (connected && !l.receipt_id));
+    isBillable(l) && (!l.is_paid || (connected && !l.receipt_id));
   const selected = lessons.filter((l) => isSelectable(l) && ids.includes(l.id));
   return {
     isSelectable,
     hasSelectable: lessons.some(isSelectable),
-    unpaid: lessons.filter(isPayable),
+    unpaid: lessons.filter(isUnpaid),
     withoutReceipt: lessons.filter((l) => l.is_paid && isSelectable(l)),
     selected,
     isSelected: (id: string) => ids.includes(id),
@@ -117,9 +115,9 @@ export function PaidSelectionBar({ selection }: { selection: PaidSelection }) {
   const [paying, setPaying] = useState(false);
   const { selected } = selection;
   if (selected.length === 0) return null;
-  const unpaid = selected.filter(isPayable);
+  const unpaid = selected.filter(isUnpaid);
   const forReceipt = selected.map(toReceiptLesson);
-  const total = selected.reduce((sum, l) => sum + Number(l.price), 0);
+  const total = selected.reduce((sum, l) => sum + billedAmount(l), 0);
 
   return (
     <>

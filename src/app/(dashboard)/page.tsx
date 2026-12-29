@@ -1,3 +1,4 @@
+import { BILLABLE_FILTER, billedAmount, isBillable, isUnpaid } from "@/lib/billing";
 import { createClient } from "@/lib/supabase/server";
 import { computeDebt } from "@/lib/debt";
 import { startOfDay, addDays, startOfMonth, startOfNextMonth, isWithinNextDays } from "@/lib/dates";
@@ -20,7 +21,7 @@ export default async function DashboardPage() {
       .from("lessons")
       .select("*")
       .or(
-        `and(status.eq.completed,is_paid.eq.false),and(date_time.gte.${monthStart.toISOString()},date_time.lt.${monthEnd.toISOString()})`
+        `and(is_paid.eq.false,or(${BILLABLE_FILTER})),and(date_time.gte.${monthStart.toISOString()},date_time.lt.${monthEnd.toISOString()})`
       ),
   ]);
 
@@ -57,7 +58,7 @@ export default async function DashboardPage() {
         : [];
     });
 
-  const unpaidCompleted = allLessons.filter((l) => l.status === "completed" && !l.is_paid);
+  const unpaidCompleted = allLessons.filter((l) => isUnpaid(l));
   const debtsByStudent = new Map<string, Lesson[]>();
   for (const lesson of unpaidCompleted) {
     const list = debtsByStudent.get(lesson.student_id) ?? [];
@@ -80,14 +81,14 @@ export default async function DashboardPage() {
   const totalUnpaid = debtRows.reduce((sum, d) => sum + d.totalOwed, 0);
 
   const monthLessons = allLessons.filter((l) => {
-    if (l.status !== "completed") return false;
+    if (!isBillable(l)) return false;
     const dt = new Date(l.date_time);
     return dt >= monthStart && dt < monthEnd;
   });
-  const monthPaid = monthLessons.filter((l) => l.is_paid).reduce((s, l) => s + Number(l.price), 0);
+  const monthPaid = monthLessons.filter((l) => l.is_paid).reduce((s, l) => s + billedAmount(l), 0);
   const monthUnpaid = monthLessons
     .filter((l) => !l.is_paid)
-    .reduce((s, l) => s + Number(l.price), 0);
+    .reduce((s, l) => s + billedAmount(l), 0);
 
   const upcomingExamStudents = allStudents.filter(
     (s) => s.upcoming_exam_date && isWithinNextDays(s.upcoming_exam_date, 7)

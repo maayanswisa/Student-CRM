@@ -1,5 +1,6 @@
 "use server";
 
+import { BILLABLE_FILTER, billedAmount, isCancelled } from "@/lib/billing";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -112,7 +113,7 @@ export async function issueReceipts(
     .from("lessons")
     .select("id, student_id")
     .in("id", lessonIds)
-    .eq("status", "completed")
+    .or(BILLABLE_FILTER)
     .eq("is_paid", true)
     .is("receipt_id", null);
   if (!lessons || lessons.length !== new Set(lessonIds).size) {
@@ -194,10 +195,10 @@ async function issueReceipt(
     .from("lessons")
     .update({ receipt_id: receipt.id })
     .in("id", payer.lessonIds)
-    .eq("status", "completed")
+    .or(BILLABLE_FILTER)
     .eq("is_paid", true)
     .is("receipt_id", null)
-    .select("student_id, date_time, price, payment_method");
+    .select("student_id, date_time, status, price, cancel_fee, payment_method");
   if (claimed?.length !== payer.lessonIds.length) {
     await release();
     return failed("הרישום השתנה בינתיים, יש לנסות שוב");
@@ -205,7 +206,7 @@ async function issueReceipt(
 
   const byMethod = new Map<PaymentMethod | null, number>();
   for (const l of claimed) {
-    byMethod.set(l.payment_method, (byMethod.get(l.payment_method) ?? 0) + Number(l.price));
+    byMethod.set(l.payment_method, (byMethod.get(l.payment_method) ?? 0) + billedAmount(l));
   }
   const payments = [...byMethod]
     .map(([method, amount]) => ({ method, amount: Math.round(amount * 100) / 100 }))
@@ -221,9 +222,14 @@ async function issueReceipt(
       .map(([id, name]) => {
         const dates = claimed
           .filter((l) => l.student_id === id)
-          .map((l) => l.date_time)
-          .sort()
-          .map((d) => new Date(d).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" }));
+          .sort((a, b) => a.date_time.localeCompare(b.date_time))
+          .map((l) => {
+            const date = new Date(l.date_time).toLocaleDateString("he-IL", {
+              day: "numeric",
+              month: "numeric",
+            });
+            return isCancelled(l) ? `ביטול ${date}` : date;
+          });
         return `${name} (${dates.join(", ")})`;
       })
       .join(", ")}`,

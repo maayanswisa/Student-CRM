@@ -44,7 +44,7 @@ export function ReportsClient() {
   }, [month]);
 
   const totalPaid = rows.filter((r) => r.isPaid).reduce((s, r) => s + r.price, 0);
-  const totalUnpaid = rows.filter((r) => !r.isPaid && r.status === "completed").reduce((s, r) => s + r.price, 0);
+  const totalUnpaid = rows.filter((r) => r.isUnpaid).reduce((s, r) => s + r.price, 0);
 
   function exportCsv() {
     const csv = buildCsv(toDisplayRows(rows, label));

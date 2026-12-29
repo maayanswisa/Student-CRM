@@ -1,5 +1,6 @@
 "use server";
 
+import { billedAmount } from "@/lib/billing";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
@@ -7,6 +8,8 @@ import { createClient } from "@/lib/supabase/server";
 import {
   lessonSchema,
   CANCEL_REASON_TIMING,
+  LESSON_STATUS_LABELS,
+  MAX_CANCEL_FEE,
   type LessonFormValues,
 } from "@/lib/validation/lesson";
 import { PAYMENT_METHOD_LABELS, WEEK_DAYS } from "@/lib/validation/student";
@@ -120,7 +123,8 @@ export async function getLessonsExportRows() {
     }),
     [label.singular]: nameById.get(lesson.student_id) ?? "לא ידוע",
     "משך (דקות)": lesson.duration_minutes,
-    "מחיר (ש\"ח)": Number(lesson.price),
+    סטטוס: LESSON_STATUS_LABELS[lesson.status] ?? lesson.status,
+    "מחיר (ש\"ח)": billedAmount(lesson),
     שולם: lesson.is_paid ? "כן" : "לא",
     "אמצעי תשלום": lesson.payment_method ? PAYMENT_METHOD_LABELS[lesson.payment_method] ?? "" : "",
     "תאריך תשלום": lesson.payment_date
@@ -280,7 +284,7 @@ export async function markLessonCompleted(id: string, studentId: string) {
   const supabase = await createClient();
   const { error } = await supabase
     .from("lessons")
-    .update({ status: "completed" })
+    .update({ status: "completed", cancel_reason: null, cancel_fee: null })
     .eq("id", id);
 
   if (error) throw new Error(error.message);
@@ -314,8 +318,10 @@ export async function undoLessonCompleted(
 export async function cancelLesson(
   id: string,
   studentId: string,
-  reason: CancelReason
+  reason: CancelReason,
+  fee: number
 ) {
+  const cancelFee = z.number().min(0).max(MAX_CANCEL_FEE).parse(fee);
   const supabase = await createClient();
   const timing = CANCEL_REASON_TIMING[reason];
 
@@ -332,7 +338,10 @@ export async function cancelLesson(
     .update({
       status: timing === "in_time" ? "cancelled_in_time" : "cancelled_late",
       cancel_reason: reason,
+      cancel_fee: cancelFee,
       google_event_id: null,
+      // Nothing to pay for, so no payment either.
+      ...(cancelFee === 0 && { is_paid: false, payment_method: null, payment_date: null }),
     })
     .eq("id", id)
     .is("receipt_id", null)
@@ -506,7 +515,7 @@ export async function completeRecurringLesson(params: {
   if (existing) {
     const { data, error } = await supabase
       .from("lessons")
-      .update({ status: "completed" })
+      .update({ status: "completed", cancel_reason: null, cancel_fee: null })
       .eq("id", existing.id)
       .select("id, price, is_paid")
       .single();

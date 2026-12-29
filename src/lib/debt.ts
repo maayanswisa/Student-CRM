@@ -1,3 +1,4 @@
+import { billedAmount, isUnpaid } from "@/lib/billing";
 import type { Lesson } from "@/types/database";
 
 export interface StudentDebt {
@@ -6,12 +7,10 @@ export interface StudentDebt {
   oldestUnpaidDate: string | null;
 }
 
-export function computeDebt(lessons: Pick<Lesson, "status" | "is_paid" | "price" | "date_time">[]): StudentDebt {
-  const unpaid = lessons.filter(
-    (lesson) => lesson.status === "completed" && !lesson.is_paid
-  );
+export function computeDebt(lessons: Pick<Lesson, "status" | "is_paid" | "price" | "cancel_fee" | "date_time">[]): StudentDebt {
+  const unpaid = lessons.filter(isUnpaid);
 
-  const totalOwed = unpaid.reduce((sum, lesson) => sum + Number(lesson.price), 0);
+  const totalOwed = unpaid.reduce((sum, lesson) => sum + billedAmount(lesson), 0);
   const oldestUnpaidDate = unpaid.reduce<string | null>((oldest, lesson) => {
     if (!oldest || new Date(lesson.date_time) < new Date(oldest)) {
       return lesson.date_time;

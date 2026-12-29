@@ -1,5 +1,6 @@
 "use client";
 
+import { billedAmount, isBillable, isCancelled, isUnpaid } from "@/lib/billing";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -106,7 +107,7 @@ export function LessonHistoryTable({
       lessonIds: [lesson.id],
       studentName,
       phone,
-      amount: Number(lesson.price),
+      amount: billedAmount(lesson),
     });
   }
 
@@ -116,7 +117,7 @@ export function LessonHistoryTable({
       toast.success(
         `${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("הושלם", "הושלמה")}`
       );
-      if (!lesson.is_paid) askForPayment(lesson);
+      if (!lesson.is_paid) askForPayment({ ...lesson, status: "completed" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     }
@@ -170,7 +171,7 @@ export function LessonHistoryTable({
                     timeStyle: "short",
                   })}
                 </TableCell>
-                <TableCell>{Number(lesson.price).toFixed(2)} ₪</TableCell>
+                <TableCell>{billedAmount(lesson).toFixed(2)} ₪</TableCell>
                 <TableCell>
                   <Badge variant={STATUS_VARIANT[lesson.status]}>
                     {lessonStatusLabel(lesson)}
@@ -181,7 +182,7 @@ export function LessonHistoryTable({
                   <div className="flex items-center gap-2">
                     <Switch
                       checked={lesson.is_paid}
-                      disabled={lesson.status !== "completed"}
+                      disabled={!isBillable(lesson)}
                       onCheckedChange={() => togglePaid(lesson)}
                     />
                     {lesson.is_paid && lesson.payment_method && (
@@ -206,7 +207,7 @@ export function LessonHistoryTable({
                         עריכה / הוספת פתק
                       </DropdownMenuItem>
                       <ReceiptMenuItems lesson={lesson} receipt={receiptById.get(lesson.receipt_id ?? "")} />
-                      {lesson.status === "completed" && !lesson.is_paid && (
+                      {isUnpaid(lesson) && (
                         <DropdownMenuItem onClick={() => askForPayment(lesson)}>
                           <Send className="size-4" />
                           שליחת בקשה לתשלום
@@ -218,7 +219,7 @@ export function LessonHistoryTable({
                           הסרת הסימון &quot;התקיים&quot;
                         </DropdownMenuItem>
                       )}
-                      {lesson.status !== "completed" && (
+                      {lesson.status !== "completed" && !lesson.is_paid && (
                         <DropdownMenuItem onClick={() => complete(lesson)}>
                           <CheckCircle2 className="size-4" />
                           סימון כהושלם
@@ -226,7 +227,7 @@ export function LessonHistoryTable({
                       )}
                       <DropdownMenuItem onClick={() => !blocked(lesson) && setCancellingLesson(lesson)}>
                         <XCircle className="size-4" />
-                        ביטול...
+                        {isCancelled(lesson) ? "שינוי הביטול והחיוב..." : "ביטול..."}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         variant="destructive"
@@ -285,9 +286,13 @@ export function LessonHistoryTable({
 
       {cancellingLesson && (
         <CancelLessonDialog
+          price={cancellingLesson.price}
+          lesson={cancellingLesson}
           open={!!cancellingLesson}
           onOpenChange={(open) => !open && setCancellingLesson(null)}
-          onConfirm={(reason) => cancelLesson(cancellingLesson.id, studentId, reason)}
+          onConfirm={(reason, fee) =>
+            cancelLesson(cancellingLesson.id, studentId, reason, fee)
+          }
         />
       )}
     </>

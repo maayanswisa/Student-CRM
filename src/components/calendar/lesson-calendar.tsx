@@ -1,5 +1,6 @@
 "use client";
 
+import { billedAmount, isCancelled, isUnpaid } from "@/lib/billing";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -267,7 +268,7 @@ export function LessonCalendar({
       lessonIds: [lesson.id],
       studentName: lesson.student.student_name,
       phone: lesson.student.mother_phone || lesson.student.student_phone || "",
-      amount: Number(lesson.price),
+      amount: billedAmount(lesson),
     });
   }
 
@@ -302,8 +303,10 @@ export function LessonCalendar({
     }
   }
 
-  async function cancelRecurring(student: Student, date: Date, reason: CancelReason) {
-    await withLessonForDate(student, date, (lessonId) => cancelLesson(lessonId, student.id, reason));
+  async function cancelRecurring(student: Student, date: Date, reason: CancelReason, fee: number) {
+    await withLessonForDate(student, date, (lessonId) =>
+      cancelLesson(lessonId, student.id, reason, fee)
+    );
   }
 
   async function markLessonCompletedStatus(lesson: LessonWithStudent) {
@@ -311,7 +314,7 @@ export function LessonCalendar({
     try {
       await markLessonCompleted(lesson.id, lesson.student_id);
       toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("התקיים", "התקיימה")}`);
-      if (!lesson.is_paid) askForPayment(lesson);
+      if (!lesson.is_paid) askForPayment({ ...lesson, status: "completed" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
@@ -480,7 +483,7 @@ export function LessonCalendar({
                 <Badge variant="outline" className="text-[10px]">
                   {lessonStatusLabel(lesson)}
                 </Badge>
-                <span>{Number(lesson.price)} ש&quot;ח</span>
+                <span>{billedAmount(lesson)} ש&quot;ח</span>
                 {lesson.is_paid && (
                   <Badge className="text-[10px]" variant="secondary">
                     שולם
@@ -520,7 +523,7 @@ export function LessonCalendar({
                   הסרת הסימון &quot;התקיים&quot;
                 </DropdownMenuItem>
               )}
-              {lesson.status !== "completed" && (
+              {lesson.status !== "completed" && !lesson.is_paid && (
                 <DropdownMenuItem onClick={() => markLessonCompletedStatus(lesson)}>
                   <CheckCircle2 className="size-4 text-green-600" />
                   סימון כהושלם
@@ -528,15 +531,15 @@ export function LessonCalendar({
               )}
               <DropdownMenuItem onClick={() => !blocked(lesson) && setCancellingLesson(lesson)}>
                 <XCircle className="size-4 text-red-600" />
-                ביטול...
+                {isCancelled(lesson) ? "שינוי הביטול והחיוב..." : "ביטול..."}
               </DropdownMenuItem>
-              {lesson.status === "completed" && !lesson.is_paid && (
+              {isUnpaid(lesson) && (
                 <DropdownMenuItem onClick={() => askForPayment(lesson)}>
                   <Send className="size-4" />
                   שליחת בקשה לתשלום
                 </DropdownMenuItem>
               )}
-              {lesson.status === "completed" && !lesson.is_paid && (
+              {isUnpaid(lesson) && (
                 <DropdownMenuItem onClick={() => setPayingLesson(lesson)}>
                   <Wallet className="size-4" />
                   סימון כשולם
@@ -869,18 +872,23 @@ export function LessonCalendar({
 
       {cancellingLesson && (
         <CancelLessonDialog
+          price={cancellingLesson.price}
+          lesson={cancellingLesson}
           open={!!cancellingLesson}
           onOpenChange={(open) => !open && setCancellingLesson(null)}
-          onConfirm={(reason) => cancelLesson(cancellingLesson.id, cancellingLesson.student_id, reason)}
+          onConfirm={(reason, fee) =>
+            cancelLesson(cancellingLesson.id, cancellingLesson.student_id, reason, fee)
+          }
         />
       )}
 
       {cancellingRecurring && (
         <CancelLessonDialog
+          price={cancellingRecurring.student.hourly_rate}
           open={!!cancellingRecurring}
           onOpenChange={(open) => !open && setCancellingRecurring(null)}
-          onConfirm={(reason) =>
-            cancelRecurring(cancellingRecurring.student, cancellingRecurring.date, reason)
+          onConfirm={(reason, fee) =>
+            cancelRecurring(cancellingRecurring.student, cancellingRecurring.date, reason, fee)
           }
         />
       )}

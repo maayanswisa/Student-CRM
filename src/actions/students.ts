@@ -1,5 +1,6 @@
 "use server";
 
+import { billedAmount, isUnpaid } from "@/lib/billing";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -169,17 +170,17 @@ export async function getStudentsExportRows() {
   const supabase = await createClient();
   const [{ data: students }, { data: lessons }, label, sessionLabel] = await Promise.all([
     supabase.from("students").select("*").order("student_name"),
-    supabase.from("lessons").select("student_id, status, is_paid, price"),
+    supabase.from("lessons").select("student_id, status, is_paid, price, cancel_fee"),
     getEntityLabelServer(),
     getSessionLabelServer(),
   ]);
 
   const debtByStudent = new Map<string, number>();
   for (const lesson of lessons ?? []) {
-    if (lesson.status === "completed" && !lesson.is_paid) {
+    if (isUnpaid(lesson)) {
       debtByStudent.set(
         lesson.student_id,
-        (debtByStudent.get(lesson.student_id) ?? 0) + Number(lesson.price)
+        (debtByStudent.get(lesson.student_id) ?? 0) + billedAmount(lesson)
       );
     }
   }

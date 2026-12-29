@@ -60,6 +60,7 @@ export type Lesson = {
   lesson_summary: string | null;
   google_event_id: string | null;
   cancel_reason: CancelReason | null;
+  cancel_fee: number | null;
   receipt_id: string | null;
 };
 
@@ -188,6 +189,7 @@ export type Database = {
           lesson_summary?: string | null;
           google_event_id?: string | null;
           cancel_reason?: CancelReason | null;
+          cancel_fee?: number | null;
           receipt_id?: string | null;
         };
         Update: {
@@ -203,6 +205,7 @@ export type Database = {
           lesson_summary?: string | null;
           google_event_id?: string | null;
           cancel_reason?: CancelReason | null;
+          cancel_fee?: number | null;
           receipt_id?: string | null;
         };
         Relationships: [];

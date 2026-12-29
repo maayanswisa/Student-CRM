@@ -36,8 +36,7 @@ export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {
   no_reason: "ללא סיבה",
 };
 
-// Whether the cancellation still counts as billable ("late") - kept
-// separate from the reason label since it drives payment logic.
+// What the status says about the notice given. The charge is chosen apart.
 export const CANCEL_REASON_TIMING: Record<CancelReason, "in_time" | "late"> = {
   holiday: "in_time",
   cancelled_in_advance: "in_time",
@@ -45,3 +44,8 @@ export const CANCEL_REASON_TIMING: Record<CancelReason, "in_time" | "late"> = {
   sick: "late",
   no_reason: "late",
 };
+
+// Reasons that suggest the full price; the rest suggest no charge.
+export const CHARGED_BY_DEFAULT: CancelReason[] = ["no_reason"];
+
+export const MAX_CANCEL_FEE = 10_000;

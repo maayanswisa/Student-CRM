@@ -1,3 +1,4 @@
+import { BILLABLE_FILTER, billedAmount } from "@/lib/billing";
 import { createClient } from "@/lib/supabase/server";
 import { toLocalPhone } from "@/lib/payment-apps";
 import { CollectionList, type CollectionRow } from "@/components/collect/collection-list";
@@ -9,8 +10,8 @@ export default async function CollectPage() {
       supabase.from("students").select("id, student_name, mother_phone, student_phone"),
       supabase
         .from("lessons")
-        .select("id, student_id, date_time, price")
-        .eq("status", "completed")
+        .select("id, student_id, date_time, status, price, cancel_fee")
+        .or(BILLABLE_FILTER)
         .eq("is_paid", false)
         .order("date_time"),
     ]);
@@ -26,7 +27,7 @@ export default async function CollectPage() {
     const key = phone || student.id;
     const row = rows.get(key) ?? { key, names: [], phone, total: 0, lessons: [] };
     if (!row.names.includes(student.student_name)) row.names.push(student.student_name);
-    row.total += Number(lesson.price);
+    row.total += billedAmount(lesson);
     row.lessons.push({ id: lesson.id, dateTime: lesson.date_time });
     rows.set(key, row);
   }

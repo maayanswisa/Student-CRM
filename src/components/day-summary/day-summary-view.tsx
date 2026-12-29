@@ -96,7 +96,7 @@ export function DaySummaryView({
     }
   }
 
-  async function cancel(item: PendingItem, reason: CancelReason) {
+  async function cancel(item: PendingItem, reason: CancelReason, fee: number) {
     const lessonId =
       item.lessonId ??
       (await ensureLessonForDate(
@@ -106,7 +106,7 @@ export function DaySummaryView({
         item.durationMinutes
       ));
     try {
-      await cancelLesson(lessonId, item.studentId, reason);
+      await cancelLesson(lessonId, item.studentId, reason, fee);
     } catch (err) {
       router.refresh();
       throw err;
@@ -223,9 +223,10 @@ export function DaySummaryView({
 
       {cancelling && (
         <CancelLessonDialog
+          price={cancelling.price}
           open
           onOpenChange={(open) => !open && setCancelling(null)}
-          onConfirm={(reason) => cancel(cancelling, reason)}
+          onConfirm={(reason, fee) => cancel(cancelling, reason, fee)}
         />
       )}
     </div>

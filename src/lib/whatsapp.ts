@@ -24,7 +24,7 @@ export function buildPaymentReminderLink(params: {
   const { phone, studentName, unpaidCount, totalOwed, sessionLabel } = params;
   const message = [
     `היי! מדובר בתזכורת תשלום עבור ${sessionLabel.pluralDefinite} של ${studentName}.`,
-    `יש ${unpaidCount} ${sessionLabel.plural} שהושלמו וטרם שולמו, על סך ${totalOwed.toFixed(2)} ש"ח.`,
+    `יש ${unpaidCount} ${sessionLabel.plural} שטרם שולמו, על סך ${totalOwed.toFixed(2)} ש"ח.`,
     `אפשר להעביר בביט/פייבוקס למספר: ${PAYMENT_PHONE}. תודה רבה!`,
   ].join("\n");
   return buildWhatsAppLink(phone, message);
@@ -53,7 +53,7 @@ export function buildMonthlyStatementLink(params: {
   phone: string;
   studentName: string;
   monthLabel: string;
-  lessons: { dateTime: string; price: number; isPaid: boolean }[];
+  lessons: { dateTime: string; price: number; isPaid: boolean; cancelled: boolean }[];
   totalOwed: number;
   sessionLabel: ResolvedSessionLabel;
 }): string {
@@ -61,7 +61,7 @@ export function buildMonthlyStatementLink(params: {
   const lines = lessons.map((lesson, i) => {
     const date = new Date(lesson.dateTime).toLocaleDateString("he-IL");
     const status = lesson.isPaid ? "שולם" : "לא שולם";
-    return `${i + 1}. ${date} - ${lesson.price.toFixed(0)} ש"ח - ${status}`;
+    return `${i + 1}. ${date} - ${lesson.price.toFixed(0)} ש"ח${lesson.cancelled ? " (ביטול)" : ""} - ${status}`;
   });
   const message = [
     `סיכום ${sessionLabel.plural} עבור ${studentName} - ${monthLabel}:`,
