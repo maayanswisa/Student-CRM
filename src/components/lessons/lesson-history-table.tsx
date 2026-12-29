@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Table,
@@ -64,7 +63,6 @@ export function LessonHistoryTable({
   studentName: string;
   hourlyRate: number;
 }) {
-  const router = useRouter();
   const sessionLabel = useSessionLabel();
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
@@ -75,7 +73,6 @@ export function LessonHistoryTable({
     if (lesson.is_paid) {
       try {
         await markLessonUnpaid(lesson.id, studentId);
-        router.refresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "משהו השתבש");
       }
@@ -90,7 +87,6 @@ export function LessonHistoryTable({
       toast.success(
         `${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("הושלם", "הושלמה")}`
       );
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     }
@@ -100,7 +96,6 @@ export function LessonHistoryTable({
     try {
       await deleteLesson(lesson.id, studentId);
       toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("נמחק", "נמחקה")}`);
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

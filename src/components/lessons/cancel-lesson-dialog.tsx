@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +30,6 @@ export function CancelLessonDialog({
   onOpenChange: (open: boolean) => void;
   onConfirm: (reason: CancelReason) => Promise<void>;
 }) {
-  const router = useRouter();
   const sessionLabel = useSessionLabel();
   const [reason, setReason] = useState<CancelReason>(CANCEL_REASONS[0]);
   const [submitting, setSubmitting] = useState(false);
@@ -41,7 +39,6 @@ export function CancelLessonDialog({
     try {
       await onConfirm(reason);
       toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("בוטל", "בוטלה")}`);
-      router.refresh();
       onOpenChange(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");

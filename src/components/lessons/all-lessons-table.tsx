@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Table,
@@ -69,7 +68,6 @@ const STATUS_VARIANT: Record<LessonStatus, "default" | "secondary" | "outline" |
 };
 
 export function AllLessonsTable({ title, lessons }: { title: string; lessons: LessonRow[] }) {
-  const router = useRouter();
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
@@ -84,7 +82,6 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
       toast.success(
         `${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("הושלם", "הושלמה")}`
       );
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     }
@@ -94,7 +91,6 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
     try {
       await deleteLesson(lesson.id, lesson.student_id);
       toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("נמחק", "נמחקה")}`);
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

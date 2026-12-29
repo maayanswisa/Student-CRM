@@ -33,7 +33,6 @@ export function GoogleCalendarSettings({
     try {
       await disconnectGoogleCalendar();
       toast.success("יומן Google נותק");
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

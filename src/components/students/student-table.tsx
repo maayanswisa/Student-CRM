@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Phone,
   MessageCircle,
@@ -81,7 +80,6 @@ const STATUS_VARIANT: Record<Student["status"], "default" | "secondary" | "outli
 };
 
 export function StudentTable({ students }: { students: Student[] }) {
-  const router = useRouter();
   const entityLabel = useEntityLabel();
   const [editing, setEditing] = useState<Student | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<Student | null>(null);
@@ -143,7 +141,6 @@ export function StudentTable({ students }: { students: Student[] }) {
     setDraggedId(null);
     try {
       await reorderStudents(order.map((s) => s.id));
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "שמירת הסדר נכשלה");
     }
@@ -167,7 +164,6 @@ export function StudentTable({ students }: { students: Student[] }) {
           ? `${entityLabel.singularDefinite} הועבר/ה לארכיון`
           : `${entityLabel.singularDefinite} שוחזר/ה`
       );
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

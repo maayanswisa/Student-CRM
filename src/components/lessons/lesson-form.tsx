@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -62,7 +61,6 @@ export function LessonFormDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const router = useRouter();
   const sessionLabel = useSessionLabel();
   const [submitting, setSubmitting] = useState(false);
   const [conflict, setConflict] = useState<LessonConflict | null>(null);
@@ -118,7 +116,6 @@ export function LessonFormDialog({
         toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("נקבע", "נקבעה")}`);
       }
       onOpenChange(false);
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

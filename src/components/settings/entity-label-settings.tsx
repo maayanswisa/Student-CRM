@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -9,7 +8,6 @@ import { ENTITY_LABEL_PRESETS, type EntityLabelKey } from "@/lib/entity-label";
 import { updateEntityLabel } from "@/actions/settings";
 
 export function EntityLabelSettings({ current }: { current: EntityLabelKey }) {
-  const router = useRouter();
   const [saving, setSaving] = useState<EntityLabelKey | null>(null);
 
   async function choose(key: EntityLabelKey) {
@@ -18,7 +16,6 @@ export function EntityLabelSettings({ current }: { current: EntityLabelKey }) {
     try {
       await updateEntityLabel(key);
       toast.success("העדכון נשמר");
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

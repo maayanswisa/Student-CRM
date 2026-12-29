@@ -5,7 +5,7 @@ import { MessageCircle } from "lucide-react";
 import { buildPaymentReminderLink } from "@/lib/whatsapp";
 import { daysSince, type StudentDebt } from "@/lib/debt";
 import { cn } from "@/lib/utils";
-import { getSessionLabelServer } from "@/lib/session-label-server";
+import type { ResolvedSessionLabel } from "@/lib/session-label";
 
 const AGING_THRESHOLD_DAYS = 30;
 
@@ -15,8 +15,15 @@ export interface StudentDebtRow extends StudentDebt {
   motherPhone: string;
 }
 
-export async function UnpaidDebtsList({ debts }: { debts: StudentDebtRow[] }) {
-  const sessionLabel = await getSessionLabelServer();
+// Takes the label as a prop instead of awaiting it: an async component nested
+// here suspends inside the page and delays showing the update after a save.
+export function UnpaidDebtsList({
+  debts,
+  sessionLabel,
+}: {
+  debts: StudentDebtRow[];
+  sessionLabel: ResolvedSessionLabel;
+}) {
   const sorted = [...debts].sort((a, b) => b.totalOwed - a.totalOwed);
 
   return (

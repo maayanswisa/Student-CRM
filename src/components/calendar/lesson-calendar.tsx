@@ -231,6 +231,27 @@ export function LessonCalendar({
     });
   }
 
+  // ensureLessonForDate doesn't refresh the page by itself; the action that
+  // follows does. If that one fails, refresh here so the new row still shows.
+  async function withLessonForDate(
+    student: Student,
+    date: Date,
+    action: (lessonId: string) => Promise<void>
+  ) {
+    const lessonId = await ensureLessonForDate(
+      student.id,
+      combineDateAndTime(date, student.preferred_learning_time).toISOString(),
+      student.hourly_rate,
+      student.default_lesson_duration_minutes
+    );
+    try {
+      await action(lessonId);
+    } catch (err) {
+      router.refresh();
+      throw err;
+    }
+  }
+
   async function markRecurringCompleted(student: Student, date: Date) {
     const key = `recurring-${student.id}-${date.toDateString()}`;
     setBusyKey(key);
@@ -258,16 +279,8 @@ export function LessonCalendar({
     const key = `recurring-${student.id}-${date.toDateString()}`;
     setBusyKey(key);
     try {
-      const dateIso = combineDateAndTime(date, student.preferred_learning_time).toISOString();
-      const lessonId = await ensureLessonForDate(
-        student.id,
-        dateIso,
-        student.hourly_rate,
-        student.default_lesson_duration_minutes
-      );
-      await markLessonCompleted(lessonId, student.id);
+      await withLessonForDate(student, date, (lessonId) => markLessonCompleted(lessonId, student.id));
       toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("התקיים", "התקיימה")}`);
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
@@ -277,14 +290,7 @@ export function LessonCalendar({
   }
 
   async function cancelRecurring(student: Student, date: Date, reason: CancelReason) {
-    const dateIso = combineDateAndTime(date, student.preferred_learning_time).toISOString();
-    const lessonId = await ensureLessonForDate(
-      student.id,
-      dateIso,
-      student.hourly_rate,
-      student.default_lesson_duration_minutes
-    );
-    await cancelLesson(lessonId, student.id, reason);
+    await withLessonForDate(student, date, (lessonId) => cancelLesson(lessonId, student.id, reason));
   }
 
   async function markLessonCompletedStatus(lesson: LessonWithStudent) {
@@ -292,7 +298,6 @@ export function LessonCalendar({
     try {
       await markLessonCompleted(lesson.id, lesson.student_id);
       toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("התקיים", "התקיימה")}`);
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
@@ -304,7 +309,6 @@ export function LessonCalendar({
     try {
       await deleteLesson(lesson.id, lesson.student_id);
       toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("נמחק", "נמחקה")}`);
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
@@ -354,12 +358,9 @@ export function LessonCalendar({
       const results = await Promise.allSettled(
         closable.map((item) =>
           item.type === "recurring"
-            ? ensureLessonForDate(
-                item.student.id,
-                combineDateAndTime(item.date, item.student.preferred_learning_time).toISOString(),
-                item.student.hourly_rate,
-                item.student.default_lesson_duration_minutes
-              ).then((lessonId) => markLessonCompleted(lessonId, item.student.id))
+            ? withLessonForDate(item.student, item.date, (lessonId) =>
+                markLessonCompleted(lessonId, item.student.id)
+              )
             : markLessonCompleted(item.lesson.id, item.lesson.student_id)
         )
       );
@@ -372,7 +373,6 @@ export function LessonCalendar({
           `${skippedForConflict} ${sessionLabel.plural} דולגו בגלל התנגשות בזמנים - יש לטפל בהם ידנית`
         );
       }
-      router.refresh();
     } finally {
       setClosingWeek(false);
       setConfirmCloseWeek(false);

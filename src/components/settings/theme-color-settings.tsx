@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -10,7 +9,6 @@ import { THEME_COLOR_PRESETS, type ThemeColorKey } from "@/lib/theme-color";
 import { updateThemeColor } from "@/actions/settings";
 
 export function ThemeColorSettings({ current }: { current: ThemeColorKey }) {
-  const router = useRouter();
   const [saving, setSaving] = useState<ThemeColorKey | null>(null);
 
   async function choose(key: ThemeColorKey) {
@@ -19,7 +17,6 @@ export function ThemeColorSettings({ current }: { current: ThemeColorKey }) {
     try {
       await updateThemeColor(key);
       toast.success("הצבע עודכן");
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -171,7 +170,6 @@ export function StudentFormDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const router = useRouter();
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
   const [submitting, setSubmitting] = useState(false);
@@ -230,7 +228,6 @@ export function StudentFormDialog({
         reset(emptyValues);
       }
       onOpenChange(false);
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   lessonSchema,
@@ -23,34 +24,65 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 // Best-effort: pushes the lesson's current time/student to Google Calendar
 // (create or update the mirrored event) if the teacher has connected one.
 // Never throws - a Google API hiccup must never block saving a lesson.
+//
+// Runs in the background, so the lesson may be edited, cancelled or deleted
+// meanwhile. A new event id is therefore only stored if the lesson is still
+// live and has no event yet (otherwise the new event is removed), and the sync
+// runs again if the lesson changed while Google was being called.
 async function syncLessonToGoogle(supabase: SupabaseServerClient, lessonId: string) {
   try {
-    const { data: lesson } = await supabase.from("lessons").select("*").eq("id", lessonId).single();
-    if (!lesson) return;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data: lesson } = await supabase
+        .from("lessons")
+        .select("*")
+        .eq("id", lessonId)
+        .maybeSingle();
+      if (!lesson) return;
+      if (lesson.status === "cancelled_in_time" || lesson.status === "cancelled_late") return;
 
-    const connected = await hasGoogleCalendarConnection(lesson.teacher_id);
-    if (!connected) return;
+      const connected = await hasGoogleCalendarConnection(lesson.teacher_id);
+      if (!connected) return;
 
-    const { data: student } = await supabase
-      .from("students")
-      .select(
-        "student_name, address, preferred_learning_day, preferred_learning_time, is_biweekly, biweekly_anchor_date"
-      )
-      .eq("id", lesson.student_id)
-      .single();
-    if (!student) return;
-    if (isRecurringPatternOccurrence(lesson.date_time, student)) return;
+      const { data: student } = await supabase
+        .from("students")
+        .select(
+          "student_name, address, preferred_learning_day, preferred_learning_time, is_biweekly, biweekly_anchor_date"
+        )
+        .eq("id", lesson.student_id)
+        .single();
+      if (!student) return;
+      if (isRecurringPatternOccurrence(lesson.date_time, student)) return;
 
-    const sessionLabel = await getSessionLabelServer();
-    const { id: eventId, error } = await upsertGoogleEvent(
-      lesson.teacher_id,
-      lesson,
-      student,
-      sessionLabel.singular
-    );
-    if (error) console.error("Lesson -> Google Calendar sync failed", error);
-    if (eventId && eventId !== lesson.google_event_id) {
-      await supabase.from("lessons").update({ google_event_id: eventId }).eq("id", lessonId);
+      const sessionLabel = await getSessionLabelServer();
+      const { id: eventId, error } = await upsertGoogleEvent(
+        lesson.teacher_id,
+        lesson,
+        student,
+        sessionLabel.singular
+      );
+      if (error) console.error("Lesson -> Google Calendar sync failed", error);
+      if (!eventId || eventId === lesson.google_event_id) return;
+
+      const { data: saved, error: saveError } = await supabase
+        .from("lessons")
+        .update({ google_event_id: eventId })
+        .eq("id", lessonId)
+        .is("google_event_id", null)
+        .in("status", ["scheduled", "completed"])
+        .select("date_time, duration_minutes")
+        .maybeSingle();
+      if (saveError) console.error("Lesson -> Google Calendar sync failed", saveError.message);
+      if (!saved) {
+        await deleteGoogleEvent(lesson.teacher_id, eventId);
+        if (saveError) return;
+        continue;
+      }
+      if (
+        saved.date_time === lesson.date_time &&
+        saved.duration_minutes === lesson.duration_minutes
+      ) {
+        return;
+      }
     }
   } catch (err) {
     console.error("Lesson -> Google Calendar sync failed", err);
@@ -203,7 +235,7 @@ export async function createLesson(values: LessonFormValues) {
 
   if (error) throw new Error(error.message);
 
-  await syncLessonToGoogle(supabase, data.id);
+  after(() => syncLessonToGoogle(supabase, data.id));
   revalidateLessonPaths(parsed.student_id);
   return data;
 }
@@ -227,7 +259,7 @@ export async function updateLesson(
 
   if (error) throw new Error(error.message);
 
-  await syncLessonToGoogle(supabase, id);
+  after(() => syncLessonToGoogle(supabase, id));
   revalidateLessonPaths(studentId);
 }
 
@@ -269,7 +301,8 @@ export async function cancelLesson(
 
   if (error) throw new Error(error.message);
 
-  if (existing?.google_event_id) await deleteGoogleEvent(existing.teacher_id, existing.google_event_id);
+  const eventId = existing?.google_event_id;
+  if (eventId) after(() => deleteGoogleEvent(existing.teacher_id, eventId));
   revalidateLessonPaths(studentId);
 }
 
@@ -316,7 +349,8 @@ export async function deleteLesson(id: string, studentId: string) {
 
   if (error) throw new Error(error.message);
 
-  if (existing?.google_event_id) await deleteGoogleEvent(existing.teacher_id, existing.google_event_id);
+  const eventId = existing?.google_event_id;
+  if (eventId) after(() => deleteGoogleEvent(existing.teacher_id, eventId));
   revalidateLessonPaths(studentId);
 }
 
@@ -343,6 +377,7 @@ export async function logCompletedLesson(params: {
   revalidateLessonPaths(studentId);
 }
 
+// Doesn't revalidate: callers always follow up with another action that does.
 export async function ensureLessonForDate(
   studentId: string,
   dateIso: string,
@@ -382,8 +417,7 @@ export async function ensureLessonForDate(
 
   if (error) throw new Error(error.message);
 
-  await syncLessonToGoogle(supabase, data.id);
-  revalidateLessonPaths(studentId);
+  after(() => syncLessonToGoogle(supabase, data.id));
   return data.id;
 }
 

@@ -5,14 +5,26 @@ import { KpiCards } from "@/components/dashboard/kpi-cards";
 import { TodaySchedule, type TodayLessonRow } from "@/components/dashboard/today-schedule";
 import { UnpaidDebtsList, type StudentDebtRow } from "@/components/dashboard/unpaid-debts";
 import { UpcomingExams } from "@/components/dashboard/upcoming-exams";
+import { getSessionLabelServer } from "@/lib/session-label-server";
 import type { Lesson, Student } from "@/types/database";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
 
-  const [{ data: students }, { data: lessons }] = await Promise.all([
+  const monthStart = startOfMonth(new Date());
+  const monthEnd = startOfNextMonth(new Date());
+
+  // Only what the dashboard shows: this month (which includes today) plus
+  // unpaid completed lessons from any time - not the full lesson history.
+  const [{ data: students }, { data: lessons }, sessionLabel] = await Promise.all([
     supabase.from("students").select("*"),
-    supabase.from("lessons").select("*"),
+    supabase
+      .from("lessons")
+      .select("*")
+      .or(
+        `and(status.eq.completed,is_paid.eq.false),and(date_time.gte.${monthStart.toISOString()},date_time.lt.${monthEnd.toISOString()})`
+      ),
+    getSessionLabelServer(),
   ]);
 
   const allStudents: Student[] = students ?? [];
@@ -69,8 +81,6 @@ export default async function DashboardPage() {
   });
   const totalUnpaid = debtRows.reduce((sum, d) => sum + d.totalOwed, 0);
 
-  const monthStart = startOfMonth(new Date());
-  const monthEnd = startOfNextMonth(new Date());
   const monthLessons = allLessons.filter((l) => {
     if (l.status !== "completed") return false;
     const dt = new Date(l.date_time);
@@ -96,7 +106,7 @@ export default async function DashboardPage() {
         monthUnpaid={monthUnpaid}
       />
       <TodaySchedule lessons={todaysLessons} />
-      <UnpaidDebtsList debts={debtRows} />
+      <UnpaidDebtsList debts={debtRows} sessionLabel={sessionLabel} />
       <UpcomingExams students={upcomingExamStudents} />
     </div>
   );

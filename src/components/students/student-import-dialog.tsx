@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -57,7 +56,6 @@ export function StudentImportDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const router = useRouter();
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
   const importFields = getImportFields(entityLabel, sessionLabel);
@@ -110,7 +108,6 @@ export function StudentImportDialog({
       if (inserted > 0) {
         reset();
         onOpenChange(false);
-        router.refresh();
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש בייבוא");

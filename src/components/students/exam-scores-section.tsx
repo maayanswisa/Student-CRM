@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +34,6 @@ export function ExamScoresSection({
   studentId: string;
   scores: ExamScore[];
 }) {
-  const router = useRouter();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ExamScore | null>(null);
   const [deleting, setDeleting] = useState<ExamScore | null>(null);
@@ -52,7 +50,6 @@ export function ExamScoresSection({
     try {
       await deleteExamScore(score.id, studentId);
       toast.success("הציון נמחק");
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

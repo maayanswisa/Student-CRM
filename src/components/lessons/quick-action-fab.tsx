@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Zap, Search } from "lucide-react";
 import {
@@ -21,7 +20,6 @@ import type { PaymentMethod, Student } from "@/types/database";
 const METHODS: PaymentMethod[] = ["bit", "paybox", "cash", "bank_transfer"];
 
 export function QuickActionFab({ students }: { students: Student[] }) {
-  const router = useRouter();
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
   const [open, setOpen] = useState(false);
@@ -51,7 +49,6 @@ export function QuickActionFab({ students }: { students: Student[] }) {
       toast.success(`${sessionLabel.singular} עם ${selected.student_name} ${sessionLabel.verb("נרשם", "נרשמה")}`);
       setOpen(false);
       reset();
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

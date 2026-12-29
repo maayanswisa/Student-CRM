@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -9,7 +8,6 @@ import { SESSION_LABEL_PRESETS, type SessionLabelKey } from "@/lib/session-label
 import { updateSessionLabel } from "@/actions/settings";
 
 export function SessionLabelSettings({ current }: { current: SessionLabelKey }) {
-  const router = useRouter();
   const [saving, setSaving] = useState<SessionLabelKey | null>(null);
 
   async function choose(key: SessionLabelKey) {
@@ -18,7 +16,6 @@ export function SessionLabelSettings({ current }: { current: SessionLabelKey }) 
     try {
       await updateSessionLabel(key);
       toast.success("העדכון נשמר");
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -28,7 +27,6 @@ export function MarkPaidDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const router = useRouter();
   const sessionLabel = useSessionLabel();
   const [submitting, setSubmitting] = useState<PaymentMethod | null>(null);
 
@@ -38,7 +36,6 @@ export function MarkPaidDialog({
       await markLessonPaid(lessonId, studentId, method);
       toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כשולם`);
       onOpenChange(false);
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
