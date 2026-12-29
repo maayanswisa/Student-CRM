@@ -8,6 +8,7 @@ import {
   ChevronRight,
   ChevronLeft,
   CheckCircle2,
+  Loader2,
   XCircle,
   Pencil,
   MoreVertical,
@@ -59,6 +60,7 @@ import { LessonFormDialog } from "@/components/lessons/lesson-form";
 import { MarkPaidDialog } from "@/components/lessons/mark-paid-dialog";
 import { CancelLessonDialog } from "@/components/lessons/cancel-lesson-dialog";
 import {
+  completeRecurringLesson,
   ensureLessonForDate,
   markLessonCompleted,
   cancelLesson,
@@ -252,40 +254,26 @@ export function LessonCalendar({
     }
   }
 
-  async function markRecurringCompleted(student: Student, date: Date) {
-    const key = `recurring-${student.id}-${date.toDateString()}`;
-    setBusyKey(key);
+  async function markRecurringCompleted(student: Student, date: Date, ignoreConflict = false) {
+    setRecurringConflict(null);
+    setBusyKey(`recurring-${student.id}-${date.toDateString()}`);
     try {
-      const dateIso = combineDateAndTime(date, student.preferred_learning_time).toISOString();
-      const found = await checkLessonConflict(
-        dateIso,
-        student.default_lesson_duration_minutes,
-        undefined,
-        student.id
-      );
-      if (found) {
-        setRecurringConflict({ student, date, conflict: found });
+      const conflict = await completeRecurringLesson({
+        studentId: student.id,
+        dateIso: combineDateAndTime(date, student.preferred_learning_time).toISOString(),
+        price: student.hourly_rate,
+        durationMinutes: student.default_lesson_duration_minutes,
+        ignoreConflict,
+      });
+      if (conflict) {
+        setRecurringConflict({ student, date, conflict });
         return;
       }
-      await proceedMarkRecurringCompleted(student, date);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "משהו השתבש");
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function proceedMarkRecurringCompleted(student: Student, date: Date) {
-    const key = `recurring-${student.id}-${date.toDateString()}`;
-    setBusyKey(key);
-    try {
-      await withLessonForDate(student, date, (lessonId) => markLessonCompleted(lessonId, student.id));
       toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("התקיים", "התקיימה")}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
       setBusyKey(null);
-      setRecurringConflict(null);
     }
   }
 
@@ -414,6 +402,7 @@ export function LessonCalendar({
               className="block w-full truncate rounded-md border border-dashed px-1.5 py-0.5 text-start text-xs text-muted-foreground hover:bg-muted disabled:opacity-50"
               title={`${student.student_name}${time ? ` · ${time}` : ""} (לפי מערכת שעות שבועית)`}
             >
+              {isBusy && <Loader2 className="me-1 inline size-3 animate-spin" />}
               {time ? `${time} ` : ""}
               {student.student_name}
             </button>
@@ -494,7 +483,7 @@ export function LessonCalendar({
             <DropdownMenuTrigger
               render={
                 <Button variant="ghost" size="icon" className="size-8" disabled={isBusy}>
-                  <MoreVertical className="size-4" />
+                  {isBusy ? <Loader2 className="size-4 animate-spin" /> : <MoreVertical className="size-4" />}
                 </Button>
               }
             />
@@ -564,7 +553,7 @@ export function LessonCalendar({
           <DropdownMenuTrigger
             render={
               <Button variant="ghost" size="icon" className="size-8" disabled={isBusy}>
-                <MoreVertical className="size-4" />
+                {isBusy ? <Loader2 className="size-4 animate-spin" /> : <MoreVertical className="size-4" />}
               </Button>
             }
           />
@@ -832,7 +821,7 @@ export function LessonCalendar({
               disabled={!!busyKey}
               onClick={() =>
                 recurringConflict &&
-                proceedMarkRecurringCompleted(recurringConflict.student, recurringConflict.date)
+                markRecurringCompleted(recurringConflict.student, recurringConflict.date, true)
               }
             >
               קביעה בכל זאת

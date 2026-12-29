@@ -156,13 +156,26 @@ export async function checkLessonConflict(
   const dayEnd = new Date(dateTime);
   dayEnd.setHours(23, 59, 59, 999);
 
-  const { data: dayLessons, error: lessonsError } = await supabase
-    .from("lessons")
-    .select("id, student_id, date_time, duration_minutes, status")
-    .gte("date_time", dayStart.toISOString())
-    .lte("date_time", dayEnd.toISOString());
+  const dayLetter = WEEK_DAYS[target.getDay()];
+
+  const [
+    { data: dayLessons, error: lessonsError },
+    { data: recurringStudents, error: studentsError },
+  ] = await Promise.all([
+    supabase
+      .from("lessons")
+      .select("id, student_id, date_time, duration_minutes, status")
+      .gte("date_time", dayStart.toISOString())
+      .lte("date_time", dayEnd.toISOString()),
+    supabase
+      .from("students")
+      .select("id, student_name, preferred_learning_day, preferred_learning_time, default_lesson_duration_minutes")
+      .eq("status", "active")
+      .contains("preferred_learning_day", [dayLetter]),
+  ]);
 
   if (lessonsError) throw new Error(lessonsError.message);
+  if (studentsError) throw new Error(studentsError.message);
 
   const lessonConflict = (dayLessons ?? []).find((lesson) => {
     if (lesson.id === excludeLessonId) return false;
@@ -190,15 +203,6 @@ export async function checkLessonConflict(
   // Also check recurring weekly-schedule slots that don't have a real lesson row
   // yet (shown as dashed placeholders in the calendar) - they still occupy time.
   const scheduledStudentIds = new Set((dayLessons ?? []).map((l) => l.student_id));
-  const dayLetter = WEEK_DAYS[target.getDay()];
-
-  const { data: recurringStudents, error: studentsError } = await supabase
-    .from("students")
-    .select("id, student_name, preferred_learning_day, preferred_learning_time, default_lesson_duration_minutes")
-    .eq("status", "active")
-    .contains("preferred_learning_day", [dayLetter]);
-
-  if (studentsError) throw new Error(studentsError.message);
 
   const recurringConflict = (recurringStudents ?? []).find((s) => {
     if (s.id === forStudentId) return false;
@@ -419,6 +423,64 @@ export async function ensureLessonForDate(
 
   after(() => syncLessonToGoogle(supabase, data.id));
   return data.id;
+}
+
+// Marks a weekly-schedule slot as completed in a single request: checks for a
+// conflict, then creates the lesson (or updates the one already on that day).
+// Returns the conflict, without saving anything, unless `ignoreConflict` is set.
+export async function completeRecurringLesson(params: {
+  studentId: string;
+  dateIso: string;
+  price: number;
+  durationMinutes: number;
+  ignoreConflict?: boolean;
+}): Promise<LessonConflict | null> {
+  const { studentId, dateIso, price, durationMinutes, ignoreConflict = false } = params;
+  const supabase = await createClient();
+  const dayStart = new Date(dateIso);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(dateIso);
+  dayEnd.setHours(23, 59, 59, 999);
+
+  const [conflict, { data: existing, error: existingError }] = await Promise.all([
+    ignoreConflict ? null : checkLessonConflict(dateIso, durationMinutes, undefined, studentId),
+    supabase
+      .from("lessons")
+      .select("id")
+      .eq("student_id", studentId)
+      .gte("date_time", dayStart.toISOString())
+      .lte("date_time", dayEnd.toISOString())
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (existingError) throw new Error(existingError.message);
+  if (conflict) return conflict;
+
+  if (existing) {
+    const { error } = await supabase
+      .from("lessons")
+      .update({ status: "completed" })
+      .eq("id", existing.id);
+    if (error) throw new Error(error.message);
+  } else {
+    const { data, error } = await supabase
+      .from("lessons")
+      .insert({
+        student_id: studentId,
+        date_time: dateIso,
+        duration_minutes: durationMinutes,
+        price,
+        status: "completed",
+        is_paid: false,
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    after(() => syncLessonToGoogle(supabase, data.id));
+  }
+
+  revalidateLessonPaths(studentId);
+  return null;
 }
 
 export async function updateLessonSummary(
