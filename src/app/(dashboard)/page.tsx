@@ -1,11 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { computeDebt } from "@/lib/debt";
 import { startOfDay, addDays, startOfMonth, startOfNextMonth, isWithinNextDays } from "@/lib/dates";
-import { KpiCards } from "@/components/dashboard/kpi-cards";
-import { TodaySchedule, type TodayLessonRow } from "@/components/dashboard/today-schedule";
-import { UnpaidDebtsList, type StudentDebtRow } from "@/components/dashboard/unpaid-debts";
-import { UpcomingExams } from "@/components/dashboard/upcoming-exams";
-import { getSessionLabelServer } from "@/lib/session-label-server";
+import { DashboardView } from "@/components/dashboard/dashboard-view";
+import type { TodayLessonRow } from "@/components/dashboard/today-schedule";
+import type { StudentDebtRow } from "@/components/dashboard/unpaid-debts";
 import type { Lesson, Student } from "@/types/database";
 
 export default async function DashboardPage() {
@@ -16,7 +14,7 @@ export default async function DashboardPage() {
 
   // Only what the dashboard shows: this month (which includes today) plus
   // unpaid completed lessons from any time - not the full lesson history.
-  const [{ data: students }, { data: lessons }, sessionLabel] = await Promise.all([
+  const [{ data: students }, { data: lessons }] = await Promise.all([
     supabase.from("students").select("*"),
     supabase
       .from("lessons")
@@ -24,7 +22,6 @@ export default async function DashboardPage() {
       .or(
         `and(status.eq.completed,is_paid.eq.false),and(date_time.gte.${monthStart.toISOString()},date_time.lt.${monthEnd.toISOString()})`
       ),
-    getSessionLabelServer(),
   ]);
 
   const allStudents: Student[] = students ?? [];
@@ -53,6 +50,7 @@ export default async function DashboardPage() {
                 mother_name: student.mother_name,
                 address: student.address,
                 mother_phone: student.mother_phone,
+                student_phone: student.student_phone,
               },
             },
           ]
@@ -96,18 +94,17 @@ export default async function DashboardPage() {
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">לוח בקרה</h1>
-      <KpiCards
-        activeStudents={activeStudents}
-        totalUnpaid={totalUnpaid}
-        todaysLessonsCount={todaysLessons.length}
-        monthPaid={monthPaid}
-        monthUnpaid={monthUnpaid}
-      />
-      <TodaySchedule lessons={todaysLessons} />
-      <UnpaidDebtsList debts={debtRows} sessionLabel={sessionLabel} />
-      <UpcomingExams students={upcomingExamStudents} />
-    </div>
+    <DashboardView
+      kpis={{
+        activeStudents,
+        totalUnpaid,
+        todaysLessonsCount: todaysLessons.length,
+        monthPaid,
+        monthUnpaid,
+      }}
+      todaysLessons={todaysLessons}
+      debts={debtRows}
+      upcomingExamStudents={upcomingExamStudents}
+    />
   );
 }

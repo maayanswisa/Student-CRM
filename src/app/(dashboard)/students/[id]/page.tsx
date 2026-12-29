@@ -43,6 +43,7 @@ export default async function StudentDetailPage({
         lessons={lessons ?? []}
         studentId={student.id}
         studentName={student.student_name}
+        phone={student.mother_phone || student.student_phone || ""}
         hourlyRate={student.hourly_rate}
       />
     </div>

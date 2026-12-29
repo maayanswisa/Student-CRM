@@ -14,6 +14,7 @@ import {
   MoreVertical,
   Wallet,
   MapPin,
+  Send,
   ListChecks,
   Trash2,
 } from "lucide-react";
@@ -72,6 +73,7 @@ import { WEEK_DAYS } from "@/lib/validation/student";
 import { addressDetails } from "@/lib/address";
 import { useEntityLabel } from "@/components/providers/entity-label-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
+import { usePaymentRequest } from "@/components/providers/payment-request-provider";
 import type { CancelReason, LessonWithStudent, Student } from "@/types/database";
 
 function wazeUrl(address: string): string {
@@ -120,6 +122,7 @@ export function LessonCalendar({
   const router = useRouter();
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
+  const requestPayment = usePaymentRequest();
   const [view, setView] = useState<"day" | "week" | "month">("month");
   const [anchor, setAnchor] = useState(new Date());
   const [pickerDate, setPickerDate] = useState<Date | null>(null);
@@ -254,22 +257,39 @@ export function LessonCalendar({
     }
   }
 
+  function askForPayment(lesson: LessonWithStudent) {
+    requestPayment({
+      lessonIds: [lesson.id],
+      studentName: lesson.student.student_name,
+      phone: lesson.student.mother_phone || lesson.student.student_phone || "",
+      amount: Number(lesson.price),
+    });
+  }
+
   async function markRecurringCompleted(student: Student, date: Date, ignoreConflict = false) {
     setRecurringConflict(null);
     setBusyKey(`recurring-${student.id}-${date.toDateString()}`);
     try {
-      const conflict = await completeRecurringLesson({
+      const result = await completeRecurringLesson({
         studentId: student.id,
         dateIso: combineDateAndTime(date, student.preferred_learning_time).toISOString(),
         price: student.hourly_rate,
         durationMinutes: student.default_lesson_duration_minutes,
         ignoreConflict,
       });
-      if (conflict) {
-        setRecurringConflict({ student, date, conflict });
+      if (result.conflict) {
+        setRecurringConflict({ student, date, conflict: result.conflict });
         return;
       }
       toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("התקיים", "התקיימה")}`);
+      if (!result.lesson.is_paid) {
+        requestPayment({
+          lessonIds: [result.lesson.id],
+          studentName: student.student_name,
+          phone: student.mother_phone || student.student_phone || "",
+          amount: Number(result.lesson.price),
+        });
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
@@ -286,6 +306,7 @@ export function LessonCalendar({
     try {
       await markLessonCompleted(lesson.id, lesson.student_id);
       toast.success(`${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("התקיים", "התקיימה")}`);
+      if (!lesson.is_paid) askForPayment(lesson);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
@@ -498,6 +519,12 @@ export function LessonCalendar({
                 <XCircle className="size-4 text-red-600" />
                 ביטול...
               </DropdownMenuItem>
+              {lesson.status === "completed" && !lesson.is_paid && (
+                <DropdownMenuItem onClick={() => askForPayment(lesson)}>
+                  <Send className="size-4" />
+                  שליחת בקשה לתשלום
+                </DropdownMenuItem>
+              )}
               {lesson.status === "completed" && !lesson.is_paid && (
                 <DropdownMenuItem onClick={() => setPayingLesson(lesson)}>
                   <Wallet className="size-4" />

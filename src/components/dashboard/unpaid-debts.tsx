@@ -1,11 +1,13 @@
+"use client";
+
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { MessageCircle } from "lucide-react";
+import { HandCoins, MessageCircle } from "lucide-react";
 import { buildPaymentReminderLink } from "@/lib/whatsapp";
 import { daysSince, type StudentDebt } from "@/lib/debt";
 import { cn } from "@/lib/utils";
-import type { ResolvedSessionLabel } from "@/lib/session-label";
+import { useSessionLabel } from "@/components/providers/session-label-provider";
 
 const AGING_THRESHOLD_DAYS = 30;
 
@@ -15,15 +17,8 @@ export interface StudentDebtRow extends StudentDebt {
   motherPhone: string;
 }
 
-// Takes the label as a prop instead of awaiting it: an async component nested
-// here suspends inside the page and delays showing the update after a save.
-export function UnpaidDebtsList({
-  debts,
-  sessionLabel,
-}: {
-  debts: StudentDebtRow[];
-  sessionLabel: ResolvedSessionLabel;
-}) {
+export function UnpaidDebtsList({ debts }: { debts: StudentDebtRow[] }) {
+  const sessionLabel = useSessionLabel();
   const sorted = [...debts].sort((a, b) => b.totalOwed - a.totalOwed);
 
   return (
@@ -34,6 +29,12 @@ export function UnpaidDebtsList({
       <CardContent className="flex flex-col gap-2">
         {sorted.length === 0 && (
           <p className="text-sm text-muted-foreground">אין חובות פתוחים כרגע</p>
+        )}
+        {sorted.length > 0 && (
+          <Button nativeButton={false} render={<Link href="/collect" />}>
+            <HandCoins className="size-4" />
+            סבב גבייה
+          </Button>
         )}
         {sorted.map((debt) => {
           const daysOwed = debt.oldestUnpaidDate ? daysSince(debt.oldestUnpaidDate) : 0;

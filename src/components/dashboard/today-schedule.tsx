@@ -12,7 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { CheckCircle2, Wallet, XCircle, MessageCircle, MoreVertical, Pencil } from "lucide-react";
+import { CheckCircle2, Wallet, XCircle, MessageCircle, MoreVertical, Pencil, Send } from "lucide-react";
 import { markLessonCompleted, cancelLesson } from "@/actions/lessons";
 import { MarkPaidDialog } from "@/components/lessons/mark-paid-dialog";
 import { LessonFormDialog } from "@/components/lessons/lesson-form";
@@ -21,10 +21,11 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { lessonStatusRowClass, lessonStatusLabel } from "@/lib/lesson-style";
 import { cn } from "@/lib/utils";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
+import { usePaymentRequest } from "@/components/providers/payment-request-provider";
 import type { Lesson, Student } from "@/types/database";
 
 export interface TodayLessonRow extends Lesson {
-  student: Pick<Student, "id" | "student_name" | "mother_name" | "address" | "mother_phone">;
+  student: Pick<Student, "id" | "student_name" | "mother_name" | "address" | "mother_phone" | "student_phone">;
 }
 
 function waLink(phone: string) {
@@ -33,10 +34,20 @@ function waLink(phone: string) {
 
 export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
   const sessionLabel = useSessionLabel();
+  const requestPayment = usePaymentRequest();
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<TodayLessonRow | null>(null);
   const [cancellingLesson, setCancellingLesson] = useState<TodayLessonRow | null>(null);
   const payingLesson = lessons.find((l) => l.id === payingLessonId);
+
+  function askForPayment(lesson: TodayLessonRow) {
+    requestPayment({
+      lessonIds: [lesson.id],
+      studentName: lesson.student.student_name,
+      phone: lesson.student.mother_phone || lesson.student.student_phone || "",
+      amount: Number(lesson.price),
+    });
+  }
 
   async function complete(lesson: TodayLessonRow) {
     try {
@@ -44,6 +55,7 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
       toast.success(
         `${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("הושלם", "הושלמה")}`
       );
+      if (!lesson.is_paid) askForPayment(lesson);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     }
@@ -178,6 +190,12 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
                       <Pencil className="size-4" />
                       עריכה / הוספת פתק
                     </DropdownMenuItem>
+                    {lesson.status === "completed" && !lesson.is_paid && (
+                      <DropdownMenuItem onClick={() => askForPayment(lesson)}>
+                        <Send className="size-4" />
+                        שליחת בקשה לתשלום
+                      </DropdownMenuItem>
+                    )}
                     {lesson.status !== "completed" && (
                       <DropdownMenuItem onClick={() => complete(lesson)}>
                         <CheckCircle2 className="size-4" />

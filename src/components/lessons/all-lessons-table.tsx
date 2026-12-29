@@ -35,6 +35,7 @@ import {
   XCircle,
   Wallet,
   Pencil,
+  Send,
   Trash2,
   MessageSquareText,
 } from "lucide-react";
@@ -54,10 +55,11 @@ import { lessonStatusRowClass, lessonStatusLabel } from "@/lib/lesson-style";
 import { cn } from "@/lib/utils";
 import { useEntityLabel } from "@/components/providers/entity-label-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
+import { usePaymentRequest } from "@/components/providers/payment-request-provider";
 import type { Lesson, LessonStatus, Student } from "@/types/database";
 
 export interface LessonRow extends Lesson {
-  student: Pick<Student, "id" | "student_name">;
+  student: Pick<Student, "id" | "student_name" | "mother_phone" | "student_phone">;
 }
 
 const STATUS_VARIANT: Record<LessonStatus, "default" | "secondary" | "outline" | "destructive"> = {
@@ -70,11 +72,21 @@ const STATUS_VARIANT: Record<LessonStatus, "default" | "secondary" | "outline" |
 export function AllLessonsTable({ title, lessons }: { title: string; lessons: LessonRow[] }) {
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
+  const requestPayment = usePaymentRequest();
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<LessonRow | null>(null);
   const [deletingLesson, setDeletingLesson] = useState<LessonRow | null>(null);
   const [cancellingLesson, setCancellingLesson] = useState<LessonRow | null>(null);
   const payingLesson = lessons.find((l) => l.id === payingLessonId);
+
+  function askForPayment(lesson: LessonRow) {
+    requestPayment({
+      lessonIds: [lesson.id],
+      studentName: lesson.student.student_name,
+      phone: lesson.student.mother_phone || lesson.student.student_phone || "",
+      amount: Number(lesson.price),
+    });
+  }
 
   async function complete(lesson: LessonRow) {
     try {
@@ -82,6 +94,7 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
       toast.success(
         `${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("הושלם", "הושלמה")}`
       );
+      if (!lesson.is_paid) askForPayment(lesson);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     }
@@ -178,6 +191,12 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
                         <Pencil className="size-4" />
                         עריכה / הוספת פתק
                       </DropdownMenuItem>
+                      {lesson.status === "completed" && !lesson.is_paid && (
+                        <DropdownMenuItem onClick={() => askForPayment(lesson)}>
+                          <Send className="size-4" />
+                          שליחת בקשה לתשלום
+                        </DropdownMenuItem>
+                      )}
                       {lesson.status !== "completed" && (
                         <DropdownMenuItem onClick={() => complete(lesson)}>
                           <CheckCircle2 className="size-4" />

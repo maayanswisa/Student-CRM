@@ -22,7 +22,13 @@ export default async function LessonsPage() {
   const withStudent: LessonRow[] = allLessons.flatMap((lesson) => {
     const student = studentById.get(lesson.student_id);
     return student
-      ? [{ ...lesson, student: { id: student.id, student_name: student.student_name } }]
+      ? [{ ...lesson, student: {
+            id: student.id,
+            student_name: student.student_name,
+            mother_phone: student.mother_phone,
+            student_phone: student.student_phone,
+          },
+        }]
       : [];
   });
 

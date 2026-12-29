@@ -29,7 +29,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { MoreVertical, CheckCircle2, XCircle, Pencil, Trash2 } from "lucide-react";
+import { MoreVertical, CheckCircle2, XCircle, Pencil, Send, Trash2 } from "lucide-react";
 import {
   markLessonCompleted,
   markLessonUnpaid,
@@ -43,6 +43,7 @@ import { PAYMENT_METHOD_LABELS } from "@/lib/validation/student";
 import { lessonStatusRowClass, lessonStatusLabel } from "@/lib/lesson-style";
 import { cn } from "@/lib/utils";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
+import { usePaymentRequest } from "@/components/providers/payment-request-provider";
 import type { Lesson, LessonStatus } from "@/types/database";
 
 const STATUS_VARIANT: Record<LessonStatus, "default" | "secondary" | "outline" | "destructive"> = {
@@ -56,14 +57,17 @@ export function LessonHistoryTable({
   lessons,
   studentId,
   studentName,
+  phone,
   hourlyRate,
 }: {
   lessons: Lesson[];
   studentId: string;
   studentName: string;
+  phone: string;
   hourlyRate: number;
 }) {
   const sessionLabel = useSessionLabel();
+  const requestPayment = usePaymentRequest();
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
   const [deletingLesson, setDeletingLesson] = useState<Lesson | null>(null);
@@ -81,12 +85,22 @@ export function LessonHistoryTable({
     }
   }
 
+  function askForPayment(lesson: Lesson) {
+    requestPayment({
+      lessonIds: [lesson.id],
+      studentName,
+      phone,
+      amount: Number(lesson.price),
+    });
+  }
+
   async function complete(lesson: Lesson) {
     try {
       await markLessonCompleted(lesson.id, studentId);
       toast.success(
         `${sessionLabel.singularDefinite} ${sessionLabel.verb("סומן", "סומנה")} כ${sessionLabel.verb("הושלם", "הושלמה")}`
       );
+      if (!lesson.is_paid) askForPayment(lesson);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     }
@@ -167,6 +181,12 @@ export function LessonHistoryTable({
                         <Pencil className="size-4" />
                         עריכה / הוספת פתק
                       </DropdownMenuItem>
+                      {lesson.status === "completed" && !lesson.is_paid && (
+                        <DropdownMenuItem onClick={() => askForPayment(lesson)}>
+                          <Send className="size-4" />
+                          שליחת בקשה לתשלום
+                        </DropdownMenuItem>
+                      )}
                       {lesson.status !== "completed" && (
                         <DropdownMenuItem onClick={() => complete(lesson)}>
                           <CheckCircle2 className="size-4" />

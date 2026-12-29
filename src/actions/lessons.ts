@@ -17,7 +17,7 @@ import {
   isRecurringPatternOccurrence,
   upsertGoogleEvent,
 } from "@/lib/google-calendar";
-import type { CancelReason, PaymentMethod } from "@/types/database";
+import type { CancelReason, Lesson, PaymentMethod } from "@/types/database";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -132,6 +132,7 @@ function revalidateLessonPaths(studentId?: string) {
   revalidatePath("/");
   revalidatePath("/lessons");
   revalidatePath("/calendar");
+  revalidatePath("/collect");
   if (studentId) revalidatePath(`/students/${studentId}`);
 }
 
@@ -329,6 +330,23 @@ export async function markLessonPaid(
   revalidateLessonPaths(studentId);
 }
 
+export async function markLessonsPaid(ids: string[], paymentMethod: PaymentMethod) {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("lessons")
+    .update({
+      is_paid: true,
+      payment_method: paymentMethod,
+      payment_date: new Date().toISOString(),
+    })
+    .in("id", ids)
+    .eq("is_paid", false);
+
+  if (error) throw new Error(error.message);
+  revalidateLessonPaths();
+  revalidatePath("/students/[id]", "page");
+}
+
 export async function markLessonUnpaid(id: string, studentId: string) {
   const supabase = await createClient();
   const { error } = await supabase
@@ -366,7 +384,7 @@ export async function logCompletedLesson(params: {
 }) {
   const { studentId, price, paid, paymentMethod } = params;
   const supabase = await createClient();
-  const { error } = await supabase.from("lessons").insert({
+  const { data, error } = await supabase.from("lessons").insert({
     student_id: studentId,
     date_time: new Date().toISOString(),
     duration_minutes: 60,
@@ -375,10 +393,11 @@ export async function logCompletedLesson(params: {
     is_paid: paid,
     payment_method: paid ? paymentMethod ?? null : null,
     payment_date: paid ? new Date().toISOString() : null,
-  });
+  }).select("id").single();
 
   if (error) throw new Error(error.message);
   revalidateLessonPaths(studentId);
+  return data;
 }
 
 // Doesn't revalidate: callers always follow up with another action that does.
@@ -425,16 +444,18 @@ export async function ensureLessonForDate(
   return data.id;
 }
 
+export type CompletedLesson = Pick<Lesson, "id" | "price" | "is_paid">;
+
 // Marks a weekly-schedule slot as completed in a single request: checks for a
 // conflict, then creates the lesson (or updates the one already on that day).
-// Returns the conflict, without saving anything, unless `ignoreConflict` is set.
+// On a conflict nothing is saved, unless `ignoreConflict` is set.
 export async function completeRecurringLesson(params: {
   studentId: string;
   dateIso: string;
   price: number;
   durationMinutes: number;
   ignoreConflict?: boolean;
-}): Promise<LessonConflict | null> {
+}): Promise<{ conflict: LessonConflict } | { conflict: null; lesson: CompletedLesson }> {
   const { studentId, dateIso, price, durationMinutes, ignoreConflict = false } = params;
   const supabase = await createClient();
   const dayStart = new Date(dateIso);
@@ -454,14 +475,18 @@ export async function completeRecurringLesson(params: {
       .maybeSingle(),
   ]);
   if (existingError) throw new Error(existingError.message);
-  if (conflict) return conflict;
+  if (conflict) return { conflict };
 
+  let lesson: CompletedLesson;
   if (existing) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("lessons")
       .update({ status: "completed" })
-      .eq("id", existing.id);
+      .eq("id", existing.id)
+      .select("id, price, is_paid")
+      .single();
     if (error) throw new Error(error.message);
+    lesson = data;
   } else {
     const { data, error } = await supabase
       .from("lessons")
@@ -473,14 +498,15 @@ export async function completeRecurringLesson(params: {
         status: "completed",
         is_paid: false,
       })
-      .select("id")
+      .select("id, price, is_paid")
       .single();
     if (error) throw new Error(error.message);
+    lesson = data;
     after(() => syncLessonToGoogle(supabase, data.id));
   }
 
   revalidateLessonPaths(studentId);
-  return null;
+  return { conflict: null, lesson };
 }
 
 export async function updateLessonSummary(

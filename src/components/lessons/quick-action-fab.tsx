@@ -15,6 +15,7 @@ import { logCompletedLesson } from "@/actions/lessons";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validation/student";
 import { useEntityLabel } from "@/components/providers/entity-label-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
+import { usePaymentRequest } from "@/components/providers/payment-request-provider";
 import type { PaymentMethod, Student } from "@/types/database";
 
 const METHODS: PaymentMethod[] = ["bit", "paybox", "cash", "bank_transfer"];
@@ -22,6 +23,7 @@ const METHODS: PaymentMethod[] = ["bit", "paybox", "cash", "bank_transfer"];
 export function QuickActionFab({ students }: { students: Student[] }) {
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
+  const requestPayment = usePaymentRequest();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Student | null>(null);
@@ -40,7 +42,7 @@ export function QuickActionFab({ students }: { students: Student[] }) {
     if (!selected) return;
     setSubmitting(true);
     try {
-      await logCompletedLesson({
+      const lesson = await logCompletedLesson({
         studentId: selected.id,
         price: selected.hourly_rate,
         paid,
@@ -49,6 +51,14 @@ export function QuickActionFab({ students }: { students: Student[] }) {
       toast.success(`${sessionLabel.singular} עם ${selected.student_name} ${sessionLabel.verb("נרשם", "נרשמה")}`);
       setOpen(false);
       reset();
+      if (!paid) {
+        requestPayment({
+          lessonIds: [lesson.id],
+          studentName: selected.student_name,
+          phone: selected.mother_phone || selected.student_phone || "",
+          amount: Number(selected.hourly_rate),
+        });
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
