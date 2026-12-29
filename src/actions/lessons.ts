@@ -281,6 +281,29 @@ export async function markLessonCompleted(id: string, studentId: string) {
   revalidateLessonPaths(studentId);
 }
 
+// Puts a lesson marked as completed by mistake back to scheduled, along with
+// its payment. `wasPaid` is what the teacher saw: if a payment was recorded
+// since, nothing changes and this returns false, so it can't be erased without
+// being asked about. (Error messages don't reach the browser in production.)
+export async function undoLessonCompleted(
+  id: string,
+  studentId: string,
+  wasPaid: boolean
+): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("lessons")
+    .update({ status: "scheduled", is_paid: false, payment_method: null, payment_date: null })
+    .eq("id", id)
+    .eq("status", "completed")
+    .eq("is_paid", wasPaid)
+    .select("id");
+
+  if (error) throw new Error(error.message);
+  revalidateLessonPaths(studentId);
+  return data.length > 0;
+}
+
 export async function cancelLesson(
   id: string,
   studentId: string,

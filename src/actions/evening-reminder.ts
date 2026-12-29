@@ -12,15 +12,20 @@ const schema = z.object({
   days: z.array(z.number().int().min(0).max(6)).min(1, "יש לבחור לפחות יום אחד").max(7),
 });
 
-export async function saveEveningReminder(values: { time: string; days: number[] }) {
+// Both return an error to show, or null: the message of a thrown error doesn't
+// reach the browser in production.
+export async function saveEveningReminder(values: {
+  time: string;
+  days: number[];
+}): Promise<string | null> {
   const parsed = schema.safeParse(values);
-  if (!parsed.success) throw new Error(parsed.error.issues[0].message);
+  if (!parsed.success) return parsed.error.issues[0].message;
   const days = [...new Set(parsed.data.days)].sort();
   const { time } = parsed.data;
 
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
-  if (!data.user) throw new Error("יש להתחבר מחדש");
+  if (!data.user) return "יש להתחבר מחדש";
 
   const host = (await headers()).get("host");
   const { id, error } = await upsertReminderEvent(
@@ -29,27 +34,29 @@ export async function saveEveningReminder(values: { time: string; days: number[]
     { time, days, url: `https://${host}/day-summary` }
   );
   if (error || !id) {
-    throw new Error("לא הצלחנו לשמור ביומן Google. אפשר לנתק ולחבר אותו מחדש בהגדרות");
+    return "לא הצלחנו לשמור ביומן Google. אפשר לנתק ולחבר אותו מחדש בהגדרות";
   }
 
   const { error: saveError } = await supabase.auth.updateUser({
     data: { evening_reminder: { time, days, eventId: id } },
   });
-  if (saveError) throw new Error(saveError.message);
+  if (saveError) return saveError.message;
   revalidatePath("/day-summary");
+  return null;
 }
 
-export async function removeEveningReminder() {
+export async function removeEveningReminder(): Promise<string | null> {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
-  if (!data.user) throw new Error("יש להתחבר מחדש");
+  if (!data.user) return "יש להתחבר מחדש";
 
   const reminder = readEveningReminder(data.user.user_metadata);
   if (reminder) {
     const deleted = await deleteGoogleEvent(data.user.id, reminder.eventId);
-    if (!deleted) throw new Error("ביטול התזכורת ביומן Google נכשל, יש לנסות שוב");
+    if (!deleted) return "ביטול התזכורת ביומן Google נכשל, יש לנסות שוב";
   }
   const { error } = await supabase.auth.updateUser({ data: { evening_reminder: null } });
-  if (error) throw new Error(error.message);
+  if (error) return error.message;
   revalidatePath("/day-summary");
+  return null;
 }

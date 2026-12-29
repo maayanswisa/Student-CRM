@@ -15,6 +15,7 @@ import {
   Wallet,
   MapPin,
   Send,
+  Undo2,
   ListChecks,
   Trash2,
 } from "lucide-react";
@@ -74,6 +75,7 @@ import { addressDetails } from "@/lib/address";
 import { useEntityLabel } from "@/components/providers/entity-label-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import { usePaymentRequest } from "@/components/providers/payment-request-provider";
+import { useUndoCompleted } from "@/components/providers/undo-completed-provider";
 import type { CancelReason, LessonWithStudent, Student } from "@/types/database";
 
 function wazeUrl(address: string): string {
@@ -123,6 +125,7 @@ export function LessonCalendar({
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
   const requestPayment = usePaymentRequest();
+  const undoCompleted = useUndoCompleted();
   const [view, setView] = useState<"day" | "week" | "month">("month");
   const [anchor, setAnchor] = useState(new Date());
   const [pickerDate, setPickerDate] = useState<Date | null>(null);
@@ -509,6 +512,12 @@ export function LessonCalendar({
               }
             />
             <DropdownMenuContent align="end">
+              {lesson.status === "completed" && (
+                <DropdownMenuItem onClick={() => undoCompleted(lesson)}>
+                  <Undo2 className="size-4" />
+                  הסרת הסימון &quot;התקיים&quot;
+                </DropdownMenuItem>
+              )}
               {lesson.status !== "completed" && (
                 <DropdownMenuItem onClick={() => markLessonCompletedStatus(lesson)}>
                   <CheckCircle2 className="size-4 text-green-600" />

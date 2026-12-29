@@ -29,7 +29,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { MoreVertical, CheckCircle2, XCircle, Pencil, Send, Trash2 } from "lucide-react";
+import { MoreVertical, CheckCircle2, XCircle, Pencil, Send, Trash2, Undo2 } from "lucide-react";
 import {
   markLessonCompleted,
   markLessonUnpaid,
@@ -44,6 +44,7 @@ import { lessonStatusRowClass, lessonStatusLabel } from "@/lib/lesson-style";
 import { cn } from "@/lib/utils";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import { usePaymentRequest } from "@/components/providers/payment-request-provider";
+import { useUndoCompleted } from "@/components/providers/undo-completed-provider";
 import type { Lesson, LessonStatus } from "@/types/database";
 
 const STATUS_VARIANT: Record<LessonStatus, "default" | "secondary" | "outline" | "destructive"> = {
@@ -68,6 +69,7 @@ export function LessonHistoryTable({
 }) {
   const sessionLabel = useSessionLabel();
   const requestPayment = usePaymentRequest();
+  const undoCompleted = useUndoCompleted();
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
   const [deletingLesson, setDeletingLesson] = useState<Lesson | null>(null);
@@ -185,6 +187,12 @@ export function LessonHistoryTable({
                         <DropdownMenuItem onClick={() => askForPayment(lesson)}>
                           <Send className="size-4" />
                           שליחת בקשה לתשלום
+                        </DropdownMenuItem>
+                      )}
+                      {lesson.status === "completed" && (
+                        <DropdownMenuItem onClick={() => undoCompleted(lesson)}>
+                          <Undo2 className="size-4" />
+                          הסרת הסימון &quot;התקיים&quot;
                         </DropdownMenuItem>
                       )}
                       {lesson.status !== "completed" && (

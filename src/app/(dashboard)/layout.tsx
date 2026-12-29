@@ -4,6 +4,7 @@ import { MobileHeader } from "@/components/layout/mobile-header";
 import { QuickActionFab } from "@/components/lessons/quick-action-fab";
 import { EntityLabelProvider } from "@/components/providers/entity-label-provider";
 import { PaymentRequestProvider } from "@/components/providers/payment-request-provider";
+import { UndoCompletedProvider } from "@/components/providers/undo-completed-provider";
 import { SessionLabelProvider } from "@/components/providers/session-label-provider";
 import { createClient } from "@/lib/supabase/server";
 import { isAdminEmail } from "@/lib/admin";
@@ -29,17 +30,19 @@ export default async function DashboardLayout({
     <EntityLabelProvider labelKey={entityLabelKey}>
       <SessionLabelProvider labelKey={sessionLabelKey}>
         <PaymentRequestProvider>
-          <div className="flex min-h-svh" data-accent={themeColor}>
-            <Sidebar email={email} isAdmin={isAdmin} />
-            <div className="min-w-0 flex-1">
-              <MobileHeader email={email} />
-              <main className="mx-auto max-w-5xl px-4 pb-24 pt-6 md:pb-10">
-                {children}
-              </main>
+          <UndoCompletedProvider>
+            <div className="flex min-h-svh" data-accent={themeColor}>
+              <Sidebar email={email} isAdmin={isAdmin} />
+              <div className="min-w-0 flex-1">
+                <MobileHeader email={email} />
+                <main className="mx-auto max-w-5xl px-4 pb-24 pt-6 md:pb-10">
+                  {children}
+                </main>
+              </div>
+              <QuickActionFab students={students ?? []} />
+              <BottomNav isAdmin={isAdmin} />
             </div>
-            <QuickActionFab students={students ?? []} />
-            <BottomNav isAdmin={isAdmin} />
-          </div>
+          </UndoCompletedProvider>
         </PaymentRequestProvider>
       </SessionLabelProvider>
     </EntityLabelProvider>

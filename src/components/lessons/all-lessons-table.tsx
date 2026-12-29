@@ -36,6 +36,7 @@ import {
   Wallet,
   Pencil,
   Send,
+  Undo2,
   Trash2,
   MessageSquareText,
 } from "lucide-react";
@@ -56,6 +57,7 @@ import { cn } from "@/lib/utils";
 import { useEntityLabel } from "@/components/providers/entity-label-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import { usePaymentRequest } from "@/components/providers/payment-request-provider";
+import { useUndoCompleted } from "@/components/providers/undo-completed-provider";
 import type { Lesson, LessonStatus, Student } from "@/types/database";
 
 export interface LessonRow extends Lesson {
@@ -73,6 +75,7 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
   const entityLabel = useEntityLabel();
   const sessionLabel = useSessionLabel();
   const requestPayment = usePaymentRequest();
+  const undoCompleted = useUndoCompleted();
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<LessonRow | null>(null);
   const [deletingLesson, setDeletingLesson] = useState<LessonRow | null>(null);
@@ -195,6 +198,12 @@ export function AllLessonsTable({ title, lessons }: { title: string; lessons: Le
                         <DropdownMenuItem onClick={() => askForPayment(lesson)}>
                           <Send className="size-4" />
                           שליחת בקשה לתשלום
+                        </DropdownMenuItem>
+                      )}
+                      {lesson.status === "completed" && (
+                        <DropdownMenuItem onClick={() => undoCompleted(lesson)}>
+                          <Undo2 className="size-4" />
+                          הסרת הסימון &quot;התקיים&quot;
                         </DropdownMenuItem>
                       )}
                       {lesson.status !== "completed" && (

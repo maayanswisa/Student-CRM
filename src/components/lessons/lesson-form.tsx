@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
+import { Undo2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +33,7 @@ import {
 } from "@/lib/validation/lesson";
 import { createLesson, updateLesson, checkLessonConflict, type LessonConflict } from "@/actions/lessons";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
+import { useUndoCompleted } from "@/components/providers/undo-completed-provider";
 import type { Lesson } from "@/types/database";
 
 function toDateTimeLocal(iso?: string): string {
@@ -62,6 +64,7 @@ export function LessonFormDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const sessionLabel = useSessionLabel();
+  const undoCompleted = useUndoCompleted();
   const [submitting, setSubmitting] = useState(false);
   const [conflict, setConflict] = useState<LessonConflict | null>(null);
   const [pendingSave, setPendingSave] = useState<{
@@ -159,6 +162,20 @@ export function LessonFormDialog({
               </Field>
             </FieldGroup>
             <DialogFooter className="mt-4">
+              {lesson?.status === "completed" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={submitting}
+                  onClick={() => {
+                    onOpenChange(false);
+                    undoCompleted(lesson);
+                  }}
+                >
+                  <Undo2 className="size-4" />
+                  הסרת הסימון &quot;התקיים&quot;
+                </Button>
+              )}
               <Button type="submit" disabled={submitting}>
                 {submitting ? "שומר..." : "שמירה"}
               </Button>

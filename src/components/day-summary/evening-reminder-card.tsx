@@ -35,13 +35,14 @@ export function EveningReminderCard({
   const [days, setDays] = useState(() => reminder?.days ?? defaultDays(students));
   const [busy, setBusy] = useState(false);
 
-  async function run(action: () => Promise<void>, message: string) {
+  async function run(action: () => Promise<string | null>, message: string) {
     setBusy(true);
     try {
-      await action();
-      toast.success(message);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "משהו השתבש");
+      const error = await action();
+      if (error) toast.error(error);
+      else toast.success(message);
+    } catch {
+      toast.error("משהו השתבש, יש לנסות שוב");
     } finally {
       setBusy(false);
     }

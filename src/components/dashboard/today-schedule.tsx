@@ -12,7 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { CheckCircle2, Wallet, XCircle, MessageCircle, MoreVertical, Pencil, Send, ListChecks } from "lucide-react";
+import { CheckCircle2, Wallet, XCircle, MessageCircle, MoreVertical, Pencil, Send, ListChecks, Undo2 } from "lucide-react";
 import { markLessonCompleted, cancelLesson } from "@/actions/lessons";
 import { MarkPaidDialog } from "@/components/lessons/mark-paid-dialog";
 import { LessonFormDialog } from "@/components/lessons/lesson-form";
@@ -22,6 +22,7 @@ import { lessonStatusRowClass, lessonStatusLabel } from "@/lib/lesson-style";
 import { cn } from "@/lib/utils";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import { usePaymentRequest } from "@/components/providers/payment-request-provider";
+import { useUndoCompleted } from "@/components/providers/undo-completed-provider";
 import type { Lesson, Student } from "@/types/database";
 
 export interface TodayLessonRow extends Lesson {
@@ -35,6 +36,7 @@ function waLink(phone: string) {
 export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
   const sessionLabel = useSessionLabel();
   const requestPayment = usePaymentRequest();
+  const undoCompleted = useUndoCompleted();
   const [payingLessonId, setPayingLessonId] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<TodayLessonRow | null>(null);
   const [cancellingLesson, setCancellingLesson] = useState<TodayLessonRow | null>(null);
@@ -198,6 +200,12 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
                       <DropdownMenuItem onClick={() => askForPayment(lesson)}>
                         <Send className="size-4" />
                         שליחת בקשה לתשלום
+                      </DropdownMenuItem>
+                    )}
+                    {lesson.status === "completed" && (
+                      <DropdownMenuItem onClick={() => undoCompleted(lesson)}>
+                        <Undo2 className="size-4" />
+                        הסרת הסימון &quot;התקיים&quot;
                       </DropdownMenuItem>
                     )}
                     {lesson.status !== "completed" && (
