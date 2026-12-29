@@ -11,7 +11,8 @@ export default async function LessonsPage() {
 
   const [{ data: students }, { data: lessons }, { data: receipts }, sessionLabel] = await Promise.all([
     supabase.from("students").select("*").order("student_name"),
-    supabase.from("lessons").select("*"),
+    // The API returns at most 1000 rows; newest first keeps the relevant ones.
+    supabase.from("lessons").select("*").order("date_time", { ascending: false }),
     supabase
       .from("receipts")
       .select("id, status, document_number, document_url")
@@ -29,6 +30,7 @@ export default async function LessonsPage() {
       ? [{ ...lesson, student: {
             id: student.id,
             student_name: student.student_name,
+            mother_name: student.mother_name,
             mother_phone: student.mother_phone,
             student_phone: student.student_phone,
           },

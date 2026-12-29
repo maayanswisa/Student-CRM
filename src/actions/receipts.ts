@@ -5,7 +5,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSessionLabelServer } from "@/lib/session-label-server";
-import { toLocalPhone } from "@/lib/payment-apps";
+import { getPayerKey, toLocalPhone } from "@/lib/payment-apps";
 import {
   checkSumitCredentials,
   createSumitReceipt,
@@ -96,8 +96,12 @@ export interface IssuedReceipts {
   errors: string[];
 }
 
-// Issues one receipt per parent for paid lessons that don't have one yet.
-export async function issueReceipts(lessonIds: string[]): Promise<IssuedReceipts> {
+// Issues one receipt per parent for paid lessons that don't have one yet, or a
+// single receipt to the parent of `payerStudentId`.
+export async function issueReceipts(
+  lessonIds: string[],
+  payerStudentId?: string
+): Promise<IssuedReceipts> {
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
   const teacherEmail = userData.user?.email ?? "";
@@ -121,16 +125,14 @@ export async function issueReceipts(lessonIds: string[]): Promise<IssuedReceipts
     .in("id", [...new Set(lessons.map((l) => l.student_id))]);
   const studentById = new Map((students ?? []).map((s) => [s.id, s]));
 
-  // Siblings share a phone number, so they share a receipt.
   const payers = new Map<string, Payer>();
   for (const lesson of lessons) {
     const student = studentById.get(lesson.student_id);
     if (!student) continue;
-    const phone = toLocalPhone(student.mother_phone || student.student_phone || "");
-    const key = phone || student.id;
+    const key = getPayerKey(student);
     const payer: Payer = payers.get(key) ?? {
       key,
-      phone,
+      phone: toLocalPhone(student.mother_phone || student.student_phone || ""),
       name: "",
       email: "",
       names: new Map(),
@@ -141,6 +143,16 @@ export async function issueReceipts(lessonIds: string[]): Promise<IssuedReceipts
     payer.names.set(student.id, student.student_name);
     payer.lessonIds.push(lesson.id);
     payers.set(key, payer);
+  }
+
+  if (payerStudentId) {
+    const all = [...payers.values()];
+    const chosen = all.find((p) => p.names.has(payerStudentId));
+    if (!chosen) return { issued: [], errors: ["לא יצאה קבלה, יש לנסות שוב"] };
+    chosen.names = new Map(all.flatMap((p) => [...p.names]));
+    chosen.lessonIds = all.flatMap((p) => p.lessonIds);
+    payers.clear();
+    payers.set(chosen.key, chosen);
   }
 
   const label = (await getSessionLabelServer()).plural;

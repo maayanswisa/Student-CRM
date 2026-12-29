@@ -46,3 +46,12 @@ export function getPaymentAppUrl(app: PaymentApp): string | null {
 export function toLocalPhone(phone: string): string {
   return phone.replace(/\D/g, "").replace(/^00/, "").replace(/^972/, "0");
 }
+
+// Who pays for a student: siblings share a phone number, so they share a payer.
+export function getPayerKey(student: {
+  id: string;
+  mother_phone: string;
+  student_phone: string | null;
+}): string {
+  return toLocalPhone(student.mother_phone || student.student_phone || "") || student.id;
+}

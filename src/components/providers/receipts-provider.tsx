@@ -12,21 +12,31 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import { confirmReceiptIssued, detachReceipt, issueReceipts } from "@/actions/receipts";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import type { Lesson, Receipt } from "@/types/database";
 
+// `payer` tells apart parents who would each get their own receipt. Without it,
+// the lessons are known to belong to one.
+export interface ReceiptLesson {
+  id: string;
+  price: number;
+  payer?: { key: string; parentName: string; studentId: string; studentName: string };
+}
+
 type Question =
-  | { kind: "issue"; lessons: Pick<Lesson, "id" | "price">[] }
+  | { kind: "issue"; lessons: ReceiptLesson[] }
   | { kind: "detach"; receipt: Receipt };
 
 interface Receipts {
   // Whether SUMIT is connected, so receipts can be issued.
   connected: boolean;
-  // Issues right away, for a button that already said so.
-  issue: (lessonIds: string[]) => Promise<void>;
+  // Issues right away, for a button that already said so. Asks only when the
+  // lessons belong to several parents.
+  issue: (lessons: ReceiptLesson[]) => void;
   // These ask first.
-  askToIssue: (lessons: Pick<Lesson, "id" | "price">[]) => void;
+  askToIssue: (lessons: ReceiptLesson[]) => void;
   askToDetach: (receipt: Receipt) => void;
   confirmIssued: (receipt: Receipt) => void;
   // True, with an explanation, for a lesson that can't be changed because a
@@ -40,6 +50,31 @@ export function useReceipts(): Receipts {
   const ctx = useContext(ReceiptsContext);
   if (!ctx) throw new Error("useReceipts must be used within a ReceiptsProvider");
   return ctx;
+}
+
+// Beyond this it is surely not one family.
+const MAX_COMBINED = 4;
+
+function groupByPayer(lessons: ReceiptLesson[]) {
+  const groups = new Map<
+    string,
+    { parentName: string; studentId: string; names: Set<string>; count: number; total: number }
+  >();
+  for (const { price, payer } of lessons) {
+    const key = payer?.key ?? "";
+    const group = groups.get(key) ?? {
+      parentName: payer?.parentName || payer?.studentName || "",
+      studentId: payer?.studentId ?? "",
+      names: new Set<string>(),
+      count: 0,
+      total: 0,
+    };
+    if (payer) group.names.add(payer.studentName);
+    group.count += 1;
+    group.total += Number(price);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }
 
 const FAILED = "משהו השתבש. לפני שמנסים שוב, כדאי לבדוק בסאמיט אם יצאה קבלה";
@@ -57,10 +92,10 @@ export function ReceiptsProvider({
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const issue = useCallback(async (lessonIds: string[]) => {
+  const run = useCallback(async (lessonIds: string[], payerStudentId?: string) => {
     const waiting = toast.loading("מוציא קבלה...");
     try {
-      const { issued, errors } = await issueReceipts(lessonIds);
+      const { issued, errors } = await issueReceipts(lessonIds, payerStudentId);
       for (const r of issued) {
         const title = `קבלה${r.number ? ` ${r.number}` : ""} יצאה: ${r.name}`;
         if (r.sentTo === "parent") {
@@ -78,14 +113,19 @@ export function ReceiptsProvider({
     }
   }, []);
 
+  const askToIssue = useCallback((lessons: ReceiptLesson[]) => {
+    setQuestion({ kind: "issue", lessons });
+    setOpen(true);
+  }, []);
+
   const value = useMemo<Receipts>(
     () => ({
       connected,
-      issue,
-      askToIssue: (lessons) => {
-        setQuestion({ kind: "issue", lessons });
-        setOpen(true);
+      issue: (lessons) => {
+        if (groupByPayer(lessons).length > 1) askToIssue(lessons);
+        else void run(lessons.map((l) => l.id));
       },
+      askToIssue,
       askToDetach: (receipt) => {
         setQuestion({ kind: "detach", receipt });
         setOpen(true);
@@ -104,14 +144,17 @@ export function ReceiptsProvider({
         return true;
       },
     }),
-    [connected, issue]
+    [connected, run, askToIssue]
   );
 
-  async function confirm() {
+  async function confirm(payerStudentId?: string) {
     if (!question) return;
     setSaving(true);
     if (question.kind === "issue") {
-      await issue(question.lessons.map((l) => l.id));
+      await run(
+        question.lessons.map((l) => l.id),
+        payerStudentId
+      );
     } else {
       const ok = await detachReceipt(question.receipt.id).catch(() => false);
       if (ok) toast.success("הקבלה הוסרה מהרישום");
@@ -121,6 +164,7 @@ export function ReceiptsProvider({
     setOpen(false);
   }
 
+  const groups = question?.kind === "issue" ? groupByPayer(question.lessons) : [];
   const pending = question?.kind === "detach" && question.receipt.status === "pending";
   return (
     <ReceiptsContext.Provider value={value}>
@@ -147,10 +191,44 @@ export function ReceiptsProvider({
                   }, ואז אפשר להוציא חדשה.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {groups.length > 1 && (
+            <div className="flex flex-col gap-3 text-sm">
+              <p>לתלמידים שבחרת שמורים טלפונים שונים, ולכן ברירת המחדל היא קבלה לכל הורה:</p>
+              <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto">
+                {groups.map((g) => (
+                  <li key={g.studentId} className="flex justify-between gap-3">
+                    <span>
+                      {g.parentName} ({[...g.names].join(", ")})
+                    </span>
+                    <span className="whitespace-nowrap text-muted-foreground">{g.total} ₪</span>
+                  </li>
+                ))}
+              </ul>
+              {groups.length <= MAX_COMBINED && (
+                <div className="flex flex-col gap-2 border-t pt-3">
+                  <p>אחים? אפשר קבלה אחת לכולם:</p>
+                  {groups.map((g) => (
+                    <Button
+                      key={g.studentId}
+                      variant="outline"
+                      disabled={saving}
+                      onClick={() => confirm(g.studentId)}
+                    >
+                      קבלה אחת על שם {g.parentName}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={saving}>חזרה</AlertDialogCancel>
-            <AlertDialogAction disabled={saving} onClick={confirm}>
-              {question?.kind === "issue" ? "הוצאת קבלה" : "כן, בדקתי"}
+            <AlertDialogAction disabled={saving} onClick={() => confirm()}>
+              {question?.kind !== "issue"
+                ? "כן, בדקתי"
+                : groups.length > 1
+                  ? `${groups.length} קבלות, אחת לכל הורה`
+                  : "הוצאת קבלה"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

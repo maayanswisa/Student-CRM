@@ -40,7 +40,7 @@ import { MarkPaidDialog } from "./mark-paid-dialog";
 import { ReceiptBadge, ReceiptMenuItems } from "./lesson-receipt";
 import {
   PaidSelectionBar,
-  SelectAllPayable,
+  SelectAllButtons,
   SelectPayable,
   usePaidSelection,
 } from "./paid-selection";
@@ -143,15 +143,12 @@ export function LessonHistoryTable({
 
   return (
     <>
+      <SelectAllButtons selection={selection} />
       <div className="overflow-x-auto rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
-              {selection.hasSelectable && (
-                <TableHead className="w-8 pe-0">
-                  <SelectAllPayable selection={selection} />
-                </TableHead>
-              )}
+              {selection.hasSelectable && <TableHead className="w-8" />}
               <TableHead>תאריך</TableHead>
               <TableHead>מחיר</TableHead>
               <TableHead>סטטוס</TableHead>

@@ -3,15 +3,35 @@
 import { useState } from "react";
 import { ReceiptText, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useReceipts } from "@/components/providers/receipts-provider";
+import { useReceipts, type ReceiptLesson } from "@/components/providers/receipts-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import { MarkPaidDialog } from "./mark-paid-dialog";
-import type { Lesson } from "@/types/database";
+import { getPayerKey } from "@/lib/payment-apps";
+import type { Lesson, Student } from "@/types/database";
 
-type SelectableLesson = Pick<Lesson, "id" | "status" | "is_paid" | "price" | "receipt_id">;
+type SelectableLesson = Pick<Lesson, "id" | "status" | "is_paid" | "price" | "receipt_id"> & {
+  // Given where lessons of several students are listed together.
+  student?: Pick<
+    Student,
+    "id" | "student_name" | "mother_name" | "mother_phone" | "student_phone"
+  >;
+};
 
 function isPayable(lesson: SelectableLesson) {
   return lesson.status === "completed" && !lesson.is_paid;
+}
+
+function toReceiptLesson({ id, price, student }: SelectableLesson): ReceiptLesson {
+  return {
+    id,
+    price,
+    payer: student && {
+      key: getPayerKey(student),
+      parentName: student.mother_name,
+      studentId: student.id,
+      studentName: student.student_name,
+    },
+  };
 }
 
 // Picks several lessons to mark as paid together, or to put on one receipt.
@@ -20,36 +40,55 @@ function isPayable(lesson: SelectableLesson) {
 export function usePaidSelection(lessons: SelectableLesson[]) {
   const [ids, setIds] = useState<string[]>([]);
   const { connected } = useReceipts();
-  const payable = lessons.filter(isPayable);
   const isSelectable = (l: SelectableLesson) =>
     l.status === "completed" && (!l.is_paid || (connected && !l.receipt_id));
   const selected = lessons.filter((l) => isSelectable(l) && ids.includes(l.id));
   return {
     isSelectable,
     hasSelectable: lessons.some(isSelectable),
-    hasPayable: payable.length > 0,
-    allSelected: payable.every((l) => ids.includes(l.id)),
+    unpaid: lessons.filter(isPayable),
+    withoutReceipt: lessons.filter((l) => l.is_paid && isSelectable(l)),
     selected,
     isSelected: (id: string) => ids.includes(id),
     toggle: (id: string) =>
       setIds((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id])),
-    selectAll: () => setIds(payable.map((l) => l.id)),
+    // Adds the whole group, or takes it out when all of it is already chosen.
+    toggleAll: (group: SelectableLesson[]) =>
+      setIds((prev) => {
+        const groupIds = group.map((l) => l.id);
+        const rest = prev.filter((id) => !groupIds.includes(id));
+        return groupIds.every((id) => prev.includes(id)) ? rest : [...rest, ...groupIds];
+      }),
     clear: () => setIds([]),
   };
 }
 
 type PaidSelection = ReturnType<typeof usePaidSelection>;
 
-export function SelectAllPayable({ selection }: { selection: PaidSelection }) {
-  if (!selection.hasPayable) return null;
+export function SelectAllButtons({ selection }: { selection: PaidSelection }) {
+  const groups = [
+    { label: "לא שולם", lessons: selection.unpaid },
+    { label: "שולם, בלי קבלה", lessons: selection.withoutReceipt },
+  ].filter((g) => g.lessons.length > 0);
+  if (groups.length === 0) return null;
   return (
-    <input
-      type="checkbox"
-      aria-label="בחירת כל מה שלא שולם"
-      className="block size-5 accent-primary"
-      checked={selection.allSelected}
-      onChange={selection.allSelected ? selection.clear : selection.selectAll}
-    />
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted-foreground">בחירת הכול:</span>
+      {groups.map((g) => {
+        const chosen = g.lessons.every((l) => selection.isSelected(l.id));
+        return (
+          <Button
+            key={g.label}
+            size="sm"
+            variant={chosen ? "default" : "outline"}
+            aria-pressed={chosen}
+            onClick={() => selection.toggleAll(g.lessons)}
+          >
+            {g.label} ({g.lessons.length})
+          </Button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -78,7 +117,8 @@ export function PaidSelectionBar({ selection }: { selection: PaidSelection }) {
   const [paying, setPaying] = useState(false);
   const { selected } = selection;
   if (selected.length === 0) return null;
-  const unpaid = selected.filter(isPayable).length;
+  const unpaid = selected.filter(isPayable);
+  const forReceipt = selected.map(toReceiptLesson);
   const total = selected.reduce((sum, l) => sum + Number(l.price), 0);
 
   return (
@@ -91,26 +131,30 @@ export function PaidSelectionBar({ selection }: { selection: PaidSelection }) {
             : `${selected.length} ${sessionLabel.plural}`}{" "}
           · <span className="whitespace-nowrap">{total} ₪</span>
         </span>
-        {unpaid === selected.length ? (
-          <Button size="sm" onClick={() => setPaying(true)}>
-            <Wallet className="size-4" />
-            סימון כשולם
-          </Button>
-        ) : unpaid === 0 ? (
-          <Button size="sm" onClick={() => askToIssue(selected)}>
+        {unpaid.length === 0 ? (
+          <Button size="sm" onClick={() => askToIssue(forReceipt)}>
             <ReceiptText className="size-4" />
             הוצאת קבלה
           </Button>
         ) : (
-          <span className="text-xs text-muted-foreground">
-            בוחרים או רק מה ששולם, או רק מה שלא
-          </span>
+          <Button size="sm" onClick={() => setPaying(true)}>
+            <Wallet className="size-4" />
+            {unpaid.length === selected.length ? "סימון כשולם" : "תשלום וקבלה"}
+          </Button>
         )}
         <Button variant="ghost" size="icon" aria-label="ניקוי הבחירה" onClick={selection.clear}>
           <X className="size-4" />
         </Button>
       </div>
-      <MarkPaidDialog lessonIds={selected.map((l) => l.id)} open={paying} onOpenChange={setPaying} />
+      {/* Mounted per use, so the payment method is never left from last time. */}
+      {paying && (
+        <MarkPaidDialog
+          lessonIds={unpaid.map((l) => l.id)}
+          receiptLessons={forReceipt}
+          open
+          onOpenChange={setPaying}
+        />
+      )}
     </>
   );
 }

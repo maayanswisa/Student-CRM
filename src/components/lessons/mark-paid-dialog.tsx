@@ -6,13 +6,14 @@ import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { markLessonsPaid } from "@/actions/lessons";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validation/student";
-import { useReceipts } from "@/components/providers/receipts-provider";
+import { useReceipts, type ReceiptLesson } from "@/components/providers/receipts-provider";
 import { useSessionLabel } from "@/components/providers/session-label-provider";
 import type { PaymentMethod } from "@/types/database";
 
@@ -20,10 +21,13 @@ const METHODS: PaymentMethod[] = ["bit", "paybox", "cash", "bank_transfer"];
 
 export function MarkPaidDialog({
   lessonIds,
+  receiptLessons = lessonIds.map((id) => ({ id, price: 0 })),
   open,
   onOpenChange,
 }: {
   lessonIds: string[];
+  // What the receipt covers, when that includes lessons that were already paid.
+  receiptLessons?: ReceiptLesson[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -42,8 +46,8 @@ export function MarkPaidDialog({
           : `${lessonIds.length} ${sessionLabel.plural} סומנו כשולם`
       );
       onOpenChange(false);
-      // Not awaited: the payment is saved, and the receipt reports by itself.
-      if (withReceipt) void receipts.issue(lessonIds);
+      // The payment is saved; the receipt reports by itself.
+      if (withReceipt) receipts.issue(receiptLessons);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
@@ -51,11 +55,18 @@ export function MarkPaidDialog({
     }
   }
 
+  const alreadyPaid = receiptLessons.length - lessonIds.length;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xs">
         <DialogHeader>
           <DialogTitle>איך שולם?</DialogTitle>
+          {alreadyPaid > 0 && (
+            <DialogDescription>
+              {lessonIds.length} מתוך {receiptLessons.length} עוד לא סומנו כשולם. הקבלה תכלול את כולם.
+            </DialogDescription>
+          )}
         </DialogHeader>
         <div className="grid grid-cols-2 gap-2">
           {METHODS.map((m) => (

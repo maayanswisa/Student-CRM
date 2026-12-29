@@ -50,7 +50,12 @@ import {
 import { markLessonCompleted, cancelLesson, deleteLesson } from "@/actions/lessons";
 import { MarkPaidDialog } from "./mark-paid-dialog";
 import { ReceiptBadge, ReceiptMenuItems } from "./lesson-receipt";
-import { PaidSelectionBar, SelectPayable, usePaidSelection } from "./paid-selection";
+import {
+  PaidSelectionBar,
+  SelectAllButtons,
+  SelectPayable,
+  usePaidSelection,
+} from "./paid-selection";
 import { LessonFormDialog } from "./lesson-form";
 import { CancelLessonDialog } from "./cancel-lesson-dialog";
 import { PAYMENT_METHOD_LABELS } from "@/lib/validation/student";
@@ -64,7 +69,7 @@ import { useUndoCompleted } from "@/components/providers/undo-completed-provider
 import type { Lesson, LessonStatus, Receipt, Student } from "@/types/database";
 
 export interface LessonRow extends Lesson {
-  student: Pick<Student, "id" | "student_name" | "mother_phone" | "student_phone">;
+  student: Pick<Student, "id" | "student_name" | "mother_name" | "mother_phone" | "student_phone">;
 }
 
 const STATUS_VARIANT: Record<LessonStatus, "default" | "secondary" | "outline" | "destructive"> = {
@@ -133,6 +138,7 @@ export function AllLessonsTable({
   return (
     <div className="flex flex-col gap-2">
       <h2 className="text-lg font-semibold">{title}</h2>
+      <SelectAllButtons selection={selection} />
       <div className="overflow-x-auto rounded-lg border">
         <Table>
           <TableHeader>

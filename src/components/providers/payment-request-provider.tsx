@@ -74,7 +74,7 @@ export function PaymentRequestProvider({ children }: { children: React.ReactNode
       await markLessonsPaid(request.lessonIds, method);
       toast.success(`סומן כשולם ב${PAYMENT_METHOD_LABELS[method]}`);
       setRequest(null);
-      if (withReceipt) void receipts.issue(request.lessonIds);
+      if (withReceipt) receipts.issue(request.lessonIds.map((id) => ({ id, price: 0 })));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "משהו השתבש");
     } finally {
