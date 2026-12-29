@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import {
   lessonSchema,
@@ -133,6 +134,7 @@ function revalidateLessonPaths(studentId?: string) {
   revalidatePath("/lessons");
   revalidatePath("/calendar");
   revalidatePath("/collect");
+  revalidatePath("/day-summary");
   if (studentId) revalidatePath(`/students/${studentId}`);
 }
 
@@ -507,6 +509,101 @@ export async function completeRecurringLesson(params: {
 
   revalidateLessonPaths(studentId);
   return { conflict: null, lesson };
+}
+
+const completeLessonsSchema = z.object({
+  lessonIds: z.array(z.string()).max(200),
+  slots: z
+    .array(
+      z.object({
+        studentId: z.string(),
+        dateTime: z.iso.datetime(),
+        dayStart: z.iso.datetime(),
+        dayEnd: z.iso.datetime(),
+      })
+    )
+    .max(200),
+});
+
+// Marks several lessons as completed at once: saved ones, plus weekly slots
+// that have no lesson yet. The day limits come from the browser because the
+// server isn't in the teacher's timezone. Slots aren't sent to Google: they
+// already appear there through the student's recurring event.
+export async function completeLessons(
+  values: z.infer<typeof completeLessonsSchema>
+): Promise<{ completed: number }> {
+  const { lessonIds, slots } = completeLessonsSchema.parse(values);
+  const supabase = await createClient();
+  const toComplete = [...lessonIds];
+  let toCreate: typeof slots = [];
+  let rateById = new Map<string, { hourly_rate: number; default_lesson_duration_minutes: number }>();
+
+  if (slots.length > 0) {
+    const studentIds = [...new Set(slots.map((s) => s.studentId))];
+    const [{ data: students, error: studentsError }, { data: existing, error: lessonsError }] =
+      await Promise.all([
+        supabase
+          .from("students")
+          .select("id, hourly_rate, default_lesson_duration_minutes")
+          .in("id", studentIds),
+        supabase
+          .from("lessons")
+          .select("id, student_id, date_time, status")
+          .in("student_id", studentIds)
+          .gte("date_time", slots.map((s) => s.dayStart).sort()[0])
+          .lt("date_time", slots.map((s) => s.dayEnd).sort().at(-1)!),
+      ]);
+    if (studentsError) throw new Error(studentsError.message);
+    if (lessonsError) throw new Error(lessonsError.message);
+    rateById = new Map((students ?? []).map((s) => [s.id, s]));
+
+    // A lesson may have been saved for the slot since the screen was loaded.
+    toCreate = slots.filter((slot) => {
+      const start = Date.parse(slot.dayStart);
+      const end = Date.parse(slot.dayEnd);
+      const saved = (existing ?? []).filter((l) => {
+        const time = Date.parse(l.date_time);
+        return l.student_id === slot.studentId && time >= start && time < end;
+      });
+      toComplete.push(...saved.filter((l) => l.status === "scheduled").map((l) => l.id));
+      return saved.length === 0 && rateById.has(slot.studentId);
+    });
+  }
+
+  let completed = 0;
+  if (toCreate.length > 0) {
+    const { error } = await supabase.from("lessons").insert(
+      toCreate.map((slot) => {
+        const student = rateById.get(slot.studentId)!;
+        return {
+          student_id: slot.studentId,
+          date_time: slot.dateTime,
+          duration_minutes: student.default_lesson_duration_minutes,
+          price: student.hourly_rate,
+          status: "completed" as const,
+          is_paid: false,
+        };
+      })
+    );
+    if (error) throw new Error(error.message);
+    completed += toCreate.length;
+    revalidateLessonPaths();
+    revalidatePath("/students/[id]", "page");
+  }
+  if (toComplete.length > 0) {
+    const { data, error } = await supabase
+      .from("lessons")
+      .update({ status: "completed" })
+      .in("id", toComplete)
+      .eq("status", "scheduled")
+      .select("id");
+    if (error) throw new Error(error.message);
+    completed += data.length;
+  }
+
+  revalidateLessonPaths();
+  revalidatePath("/students/[id]", "page");
+  return { completed };
 }
 
 export async function updateLessonSummary(

@@ -43,11 +43,13 @@ export function GoogleCalendarSettings({
   async function handleSync() {
     setBusy("sync");
     try {
-      const { synced, recurringSynced, failed, firstError } = await syncUpcomingLessons();
+      const { synced, recurringSynced, duplicatesRemoved, failed, firstError } =
+        await syncUpcomingLessons();
       const parts: string[] = [];
       if (recurringSynced > 0) parts.push(`${recurringSynced} מערכות שעות קבועות`);
       if (synced > 0) parts.push(`${synced} שיעורים בודדים`);
-      if (parts.length > 0) toast.success(`נשלחו ליומן Google: ${parts.join(", ")}`);
+      if (duplicatesRemoved > 0) parts.push(`${duplicatesRemoved} כפילויות הוסרו`);
+      if (parts.length > 0) toast.success(`יומן Google עודכן: ${parts.join(", ")}`);
       else if (failed === 0) toast.success("הכל כבר מסונכרן");
       if (failed > 0) {
         toast.error(`${failed} פריטים נכשלו בסנכרון${firstError ? `: ${firstError}` : ""}`);
@@ -84,7 +86,7 @@ export function GoogleCalendarSettings({
                 disabled={busy !== null}
                 onClick={handleSync}
               >
-                {busy === "sync" ? "מסנכרן..." : "סנכרון שיעורים קיימים"}
+                {busy === "sync" ? "מסנכרן..." : "סנכרון ותיקון היומן"}
               </Button>
               <Button
                 type="button"

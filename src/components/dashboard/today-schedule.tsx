@@ -12,7 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { CheckCircle2, Wallet, XCircle, MessageCircle, MoreVertical, Pencil, Send } from "lucide-react";
+import { CheckCircle2, Wallet, XCircle, MessageCircle, MoreVertical, Pencil, Send, ListChecks } from "lucide-react";
 import { markLessonCompleted, cancelLesson } from "@/actions/lessons";
 import { MarkPaidDialog } from "@/components/lessons/mark-paid-dialog";
 import { LessonFormDialog } from "@/components/lessons/lesson-form";
@@ -88,6 +88,10 @@ export function TodaySchedule({ lessons }: { lessons: TodayLessonRow[] }) {
         <CardTitle className="text-base">{sessionLabel.plural} היום</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
+        <Button variant="outline" nativeButton={false} render={<Link href="/day-summary" />}>
+          <ListChecks className="size-4" />
+          סיכום יום
+        </Button>
         {lessons.length === 0 && (
           <p className="text-sm text-muted-foreground">
             אין {sessionLabel.plural} מתוכננים להיום

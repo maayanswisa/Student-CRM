@@ -11,6 +11,9 @@ const GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo";
 const GOOGLE_CALENDAR_EVENTS_URL =
   "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
+// Repeating events must name their time zone, so they also follow daylight saving.
+const TIME_ZONE = "Asia/Jerusalem";
+
 const SCOPE = "https://www.googleapis.com/auth/calendar.events";
 
 // True when a lesson falls exactly on a student's fixed weekly slot - that
@@ -310,8 +313,8 @@ function buildRecurringEventPayload(student: RecurringEventStudent, sessionLabel
   return {
     summary: `${sessionLabel} - ${student.student_name}`,
     location: student.address ?? undefined,
-    start: { dateTime: start.toISOString() },
-    end: { dateTime: end.toISOString() },
+    start: { dateTime: start.toISOString(), timeZone: TIME_ZONE },
+    end: { dateTime: end.toISOString(), timeZone: TIME_ZONE },
     recurrence: [`RRULE:FREQ=WEEKLY${interval};BYDAY=${byDay}`],
   };
 }
@@ -333,10 +336,110 @@ export async function upsertRecurringGoogleEvent(
   return putEvent(teacherId, student.google_recurring_event_id, payload);
 }
 
-export async function deleteGoogleEvent(teacherId: string, eventId: string): Promise<void> {
+export interface RecurringRepairResult {
+  id: string | null;
+  // When the student's series starts, once it is known to be correct.
+  start: Date | null;
+  changed: boolean;
+  error: string | null;
+}
+
+/**
+ * Makes sure a student's recurring event exists and is at the right hour:
+ * leaves a correct one alone, fixes a wrong one from its original date (so
+ * past weeks stay in the calendar), and creates a missing one.
+ */
+export async function repairRecurringGoogleEvent(
+  teacherId: string,
+  student: RecurringEventStudent,
+  sessionLabel: string
+): Promise<RecurringRepairResult> {
+  const fail = (error: string) => ({
+    id: student.google_recurring_event_id,
+    start: null,
+    changed: false,
+    error,
+  });
+  try {
+    const payload = buildRecurringEventPayload(student, sessionLabel);
+    if (!payload) return fail("אין יום/שעה קבועים תקינים");
+
+    let existingId = student.google_recurring_event_id;
+    if (existingId) {
+      const accessToken = await getValidAccessToken(teacherId);
+      if (!accessToken) return fail("אין חיבור תקף ליומן Google (אין טוקן)");
+      const res = await fetch(`${GOOGLE_CALENDAR_EVENTS_URL}/${existingId}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!res.ok && res.status !== 404 && res.status !== 410) {
+        return fail(`Google ${res.status}: ${(await res.text()).slice(0, 300)}`);
+      }
+      const event = res.ok ? await res.json() : null;
+      if (!event?.start?.dateTime || event.status === "cancelled") {
+        existingId = null;
+      } else {
+        const current = new Date(event.start.dateTime);
+        const [h, m] = student.preferred_learning_time.split(":").map(Number);
+        if (current.getHours() === h && current.getMinutes() === m) {
+          return { id: existingId, start: current, changed: false, error: null };
+        }
+        const start = new Date(current);
+        start.setHours(h, m, 0, 0);
+        const end = new Date(start.getTime() + student.default_lesson_duration_minutes * 60_000);
+        payload.start.dateTime = start.toISOString();
+        payload.end.dateTime = end.toISOString();
+      }
+    }
+
+    const { id, error } = await putEvent(teacherId, existingId, payload);
+    if (error || !id) return fail(error ?? "Google לא החזיר מזהה אירוע");
+    return { id, start: new Date(payload.start.dateTime), changed: true, error: null };
+  } catch (err) {
+    console.error("Google recurring event repair threw", err);
+    return fail(err instanceof Error ? err.message : String(err));
+  }
+}
+
+/**
+ * Creates or updates the repeating event that reminds the teacher to go over
+ * the day. It has its own popup alert and doesn't mark the time as busy.
+ */
+export async function upsertReminderEvent(
+  teacherId: string,
+  existingEventId: string | null,
+  { time, days, url }: { time: string; days: number[]; url: string }
+): Promise<EventUpsertResult> {
+  // First matching day from today, by the calendar date in Israel.
+  const start = new Date(
+    `${new Date().toLocaleDateString("en-CA", { timeZone: TIME_ZONE })}T${time}:00Z`
+  );
+  while (!days.includes(start.getUTCDay())) start.setUTCDate(start.getUTCDate() + 1);
+  const end = new Date(start.getTime() + 10 * 60_000);
+  const local = (date: Date) => ({ dateTime: date.toISOString().slice(0, 19), timeZone: TIME_ZONE });
+
+  const payload = {
+    summary: "סיכום יום - לסמן מה התקיים",
+    description: url,
+    start: local(start),
+    end: local(end),
+    recurrence: [`RRULE:FREQ=WEEKLY;BYDAY=${days.map((i) => GOOGLE_BYDAY[i]).join(",")}`],
+    reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 0 }] },
+    transparency: "transparent",
+    // Brings the event back if it was deleted in Google Calendar itself.
+    status: "confirmed",
+  };
+  const result = await putEvent(teacherId, existingEventId, payload);
+  if (existingEventId && /^Google (404|410)/.test(result.error ?? "")) {
+    return putEvent(teacherId, null, payload);
+  }
+  return result;
+}
+
+// Returns whether the event is gone (also when it already was).
+export async function deleteGoogleEvent(teacherId: string, eventId: string): Promise<boolean> {
   try {
     const accessToken = await getValidAccessToken(teacherId);
-    if (!accessToken) return;
+    if (!accessToken) return false;
 
     const res = await fetch(`${GOOGLE_CALENDAR_EVENTS_URL}/${eventId}`, {
       method: "DELETE",
@@ -344,9 +447,12 @@ export async function deleteGoogleEvent(teacherId: string, eventId: string): Pro
     });
     if (!res.ok && res.status !== 404 && res.status !== 410) {
       console.error("Google event delete failed", await res.text());
+      return false;
     }
+    return true;
   } catch (err) {
     console.error("Google event delete threw", err);
+    return false;
   }
 }
 
