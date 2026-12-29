@@ -100,10 +100,13 @@ export function createSumitReceipt(
     customer: { key: string; name: string; phone: string; email: string };
     description: string;
     payments: ReceiptPayment[];
+    // Who gets the receipt. Kept apart from the customer's own address, which
+    // SUMIT saves on the customer.
+    sendTo?: string;
     draft?: boolean;
   }
 ) {
-  const { customer, draft = false } = receipt;
+  const { customer, sendTo, draft = false } = receipt;
   return callSumit<ReceiptDocument>("/accounting/documents/create/", credentials, {
     Details: {
       Type: RECEIPT,
@@ -119,8 +122,8 @@ export function createSumitReceipt(
         SearchMode: SEARCH_BY_EXTERNAL_ID,
       },
       SendByEmail:
-        customer.email && !draft
-          ? { EmailAddress: customer.email, Original: true, SendAsPaymentRequest: false }
+        sendTo && !draft
+          ? { EmailAddress: sendTo, Original: true, SendAsPaymentRequest: false }
           : null,
     },
     Payments: receipt.payments.map((p) => ({ Amount: p.amount, ...paymentDetails(p.method) })),

@@ -92,7 +92,7 @@ export async function createDraftReceipt(): Promise<{ error: string } | { url: s
 }
 
 export interface IssuedReceipts {
-  issued: { name: string; number: number | null; emailed: boolean }[];
+  issued: { name: string; number: number | null; sentTo: "parent" | "teacher" | null }[];
   errors: string[];
 }
 
@@ -100,6 +100,7 @@ export interface IssuedReceipts {
 export async function issueReceipts(lessonIds: string[]): Promise<IssuedReceipts> {
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
+  const teacherEmail = userData.user?.email ?? "";
   const credentials = userData.user && (await getSumitCredentials(userData.user.id));
   if (!credentials) return { issued: [], errors: ["סאמיט לא מחובר. אפשר לחבר בהגדרות"] };
 
@@ -144,7 +145,7 @@ export async function issueReceipts(lessonIds: string[]): Promise<IssuedReceipts
 
   const label = (await getSessionLabelServer()).plural;
   const results = await Promise.all(
-    [...payers.values()].map((payer) => issueReceipt(supabase, credentials, payer, label))
+    [...payers.values()].map((payer) => issueReceipt(supabase, credentials, payer, label, teacherEmail))
   );
   revalidateReceiptPaths();
   return {
@@ -166,7 +167,8 @@ async function issueReceipt(
   supabase: Awaited<ReturnType<typeof createClient>>,
   credentials: SumitCredentials,
   payer: Payer,
-  sessionsLabel: string
+  sessionsLabel: string,
+  teacherEmail: string
 ): Promise<IssuedReceipts["issued"][number] | { error: string }> {
   const failed = (reason: string) => ({ error: `${payer.name}: לא יצאה קבלה. ${reason}` });
 
@@ -214,6 +216,8 @@ async function issueReceipt(
       })
       .join(", ")}`,
     payments,
+    // Without a parent's address the teacher gets it, to pass on.
+    sendTo: payer.email || teacherEmail,
   });
 
   if (result.kind === "rejected") {
@@ -237,7 +241,8 @@ async function issueReceipt(
       document_url: DocumentDownloadURL?.startsWith("https://") ? DocumentDownloadURL : null,
     })
     .eq("id", receipt.id);
-  return { name: payer.name, number: DocumentNumber, emailed: !!payer.email };
+  const sentTo = payer.email ? "parent" : teacherEmail ? "teacher" : null;
+  return { name: payer.name, number: DocumentNumber, sentTo };
 }
 
 // The teacher looked in SUMIT: a pending receipt was issued after all.

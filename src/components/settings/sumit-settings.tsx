@@ -37,7 +37,7 @@ export function SumitSettings({ connected }: { connected: boolean }) {
         <CardTitle className="text-base">קבלות דרך סאמיט</CardTitle>
         <CardDescription>
           {connected
-            ? "אפשר להוציא קבלה כשמסמנים תשלום, או אחר כך ממסך השיעורים. היא נשלחת למייל ההורה ששמור בכרטיס."
+            ? "אפשר להוציא קבלה כשמסמנים תשלום, או אחר כך ממסך השיעורים. היא נשלחת למייל ההורה ששמור בכרטיס, ואם אין כזה, למייל שלך."
             : "אחרי החיבור אפשר יהיה להוציא קבלה ישר מהאתר, למייל של ההורה."}
         </CardDescription>
       </CardHeader>

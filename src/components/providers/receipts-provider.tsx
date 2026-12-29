@@ -52,7 +52,9 @@ export function ReceiptsProvider({
   children: React.ReactNode;
 }) {
   const sessionLabel = useSessionLabel();
+  // The question outlives `open`, so its text stays while the dialog closes.
   const [question, setQuestion] = useState<Question | null>(null);
+  const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const issue = useCallback(async (lessonIds: string[]) => {
@@ -61,8 +63,12 @@ export function ReceiptsProvider({
       const { issued, errors } = await issueReceipts(lessonIds);
       for (const r of issued) {
         const title = `קבלה${r.number ? ` ${r.number}` : ""} יצאה: ${r.name}`;
-        if (r.emailed) toast.success(`${title}, ונשלחת במייל`);
-        else toast.warning(`${title}. היא לא נשלחה, כי לא שמור מייל להורה`, { duration: 10_000 });
+        if (r.sentTo === "parent") {
+          toast.success(`${title}, ונשלחת להורה במייל`);
+        } else {
+          const where = r.sentTo ? "ולכן היא נשלחת אלייך" : "ולכן היא לא נשלחה";
+          toast.warning(`${title}. לא שמור מייל להורה, ${where}`, { duration: 10_000 });
+        }
       }
       for (const error of errors) toast.error(error, { duration: 15_000 });
     } catch {
@@ -76,8 +82,14 @@ export function ReceiptsProvider({
     () => ({
       connected,
       issue,
-      askToIssue: (lessons) => setQuestion({ kind: "issue", lessons }),
-      askToDetach: (receipt) => setQuestion({ kind: "detach", receipt }),
+      askToIssue: (lessons) => {
+        setQuestion({ kind: "issue", lessons });
+        setOpen(true);
+      },
+      askToDetach: (receipt) => {
+        setQuestion({ kind: "detach", receipt });
+        setOpen(true);
+      },
       confirmIssued: async (receipt) => {
         const ok = await confirmReceiptIssued(receipt.id).catch(() => false);
         if (ok) toast.success("הקבלה נרשמה");
@@ -106,14 +118,14 @@ export function ReceiptsProvider({
       else toast.error("העדכון נכשל, יש לנסות שוב");
     }
     setSaving(false);
-    setQuestion(null);
+    setOpen(false);
   }
 
   const pending = question?.kind === "detach" && question.receipt.status === "pending";
   return (
     <ReceiptsContext.Provider value={value}>
       {children}
-      <AlertDialog open={!!question} onOpenChange={(open) => !open && !saving && setQuestion(null)}>
+      <AlertDialog open={open} onOpenChange={(next) => !next && !saving && setOpen(false)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
